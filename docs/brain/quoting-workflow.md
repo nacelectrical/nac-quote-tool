@@ -6,7 +6,8 @@ The full guide is `docs/quote-tool-guide.md`. This is the short version.
 
 | Screen | For |
 |---|---|
-| `/dashboard.html` | **Start the day here.** What needs Nick, what is waiting, what came back |
+| `/workspace.html` | **Start the day here.** Today's ServiceM8 jobs, what needs Nick, tasks, company memory, connections. The home-screen app opens here |
+| `/dashboard.html` | The quote board: every quote stage at a glance |
 | `/quote-builder.html` | Building and issuing one quote |
 | `/quotes.html` | Everything that has gone out, and sending it through Podium |
 | `/quote-presentation.html` | The content library: wording, photos, prices, allowances. The **What is missing** tab first |

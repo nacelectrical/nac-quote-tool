@@ -46,6 +46,10 @@
       "destination": "/api/quote?nac_fn=brain"
     },
     {
+      "source": "/api/workspace",
+      "destination": "/api/quote?nac_fn=workspace"
+    },
+    {
       "source": "/api/server-key-selftest",
       "destination": "/api/selftest?nac_fn=server-key"
     },

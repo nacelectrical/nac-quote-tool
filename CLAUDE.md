@@ -40,6 +40,15 @@ From `docs/brain/ground-rules.md`. These are Nick's, and the tests enforce them:
 - Claude is called with raw `fetch` to the Messages API (`api/plan-read.js`,
   `api/design-assistant.js`, `server/brain.js`); there is no `package.json`.
 
+## The workspace
+
+`/workspace.html` is the home screen: today's ServiceM8 jobs (read only), the
+board's attention items, Ask NAC with a job's records, internal tasks and
+drafts, company memory and connections. Server side it is `server/workspace.js`
+(`/api/workspace`). It sends, buys, books and writes to accounts nothing.
+`node tools/workspace-preview.mjs` runs it locally on the real server code and a
+real PostgreSQL, with ServiceM8 and Claude simulated and labelled as such.
+
 ## Tests
 
 ```

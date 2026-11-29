@@ -35,7 +35,8 @@ const ROUTES = {
   'ops': () => import('../server/ops.js'),
   'quote-outreach': () => import('../server/quote-outreach.js'),
   'ops-activity': () => import('../server/ops-activity.js'),
-  'brain': () => import('../server/brain.js')
+  'brain': () => import('../server/brain.js'),
+  'workspace': () => import('../server/workspace.js')
 };
 
 function requestedName(req) {
