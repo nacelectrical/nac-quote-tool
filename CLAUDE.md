@@ -43,7 +43,7 @@ From `docs/brain/ground-rules.md`. These are Nick's, and the tests enforce them:
 ## Tests
 
 ```
-node --test tests/
+node --test tests/*.test.mjs
 ```
 
 Browser suites are under `tools/browser-tests/`. Commit messages in this repo
