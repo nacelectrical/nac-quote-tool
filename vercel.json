@@ -42,6 +42,10 @@
       "destination": "/api/quote?nac_fn=ops-activity"
     },
     {
+      "source": "/api/brain",
+      "destination": "/api/quote?nac_fn=brain"
+    },
+    {
       "source": "/api/server-key-selftest",
       "destination": "/api/selftest?nac_fn=server-key"
     },
@@ -52,7 +56,8 @@
   ],
   "functions": {
     "api/quote.js": {
-      "includeFiles": "designer/engines/**"
+      "includeFiles": "{designer/engines/**,docs/brain/**}",
+      "maxDuration": 60
     },
     "api/selftest.js": {
       "includeFiles": "designer/engines/**"

@@ -992,6 +992,18 @@ module.exports = async function handler(req, res) {
   return res.status(out.status).json(out.body);
 };
 
+/**
+ * The quote board, for NAC's own staff assistant (server/brain.js), which is
+ * already behind the staff sign-in. Same read, same rules: null counts when a
+ * source could not be read. Not reachable over HTTP from here.
+ */
+module.exports.quoteBoard = async function quoteBoard(limit = 25) {
+  const KEY = process.env.SUPABASE_KEY;
+  if (!KEY) return null;
+  const out = await opQuoteBoard({ key: KEY, body: { limit } });
+  return out && out.status === 200 ? out.body : null;
+};
+
 /** A signed-in NAC user, for the discovery document only. */
 async function signedInStaff(req) {
   const auth = str(req.headers?.authorization || req.headers?.Authorization);

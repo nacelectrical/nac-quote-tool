@@ -1,0 +1,50 @@
+# NAC quote tool
+
+The quoting application for **NAC Electrical Air & Refrigeration** (Sunshine
+Coast, Queensland). Owner: Nick.
+
+## Read the brain first
+
+**`docs/brain/`** is how NAC works: pricing, sizing, scope, workflow, record
+ownership, ground rules and vocabulary. Read `docs/brain/README.md` before
+changing anything that touches a price, a quote, a customer document or a
+business rule. The same folder is loaded into **Ask NAC** (`/brain.html`), so a
+fact written there reaches the staff assistant too.
+
+Where a fact already lives in an engine (standard scope, terms, credentials,
+excluded rooms, outlet rules, zone control costs), the engine is the source of
+truth. Change it there, never in two places.
+
+## The rules that are never bent
+
+From `docs/brain/ground-rules.md`. These are Nick's, and the tests enforce them:
+
+- Never invent a price, cost, rate, margin, licence number, review or
+  credential. A blank stays blank, and **blank is not zero**.
+- Nothing issues without Nick's approval recorded against the exact revision.
+  An issued revision never changes.
+- The application sends no customer anything. Copying a link is not sending it.
+- "Unavailable" is never shown as an empty list.
+- No service-role key in anything a browser can download.
+
+## Shape of the code
+
+- Static HTML screens at the root, ES modules under `designer/engines/`
+  (logic, pure, testable) and `designer/ui/`.
+- Vercel serverless functions in `api/`. **The plan allows 12 and `api/`
+  already holds 11.** New endpoints go in `server/`, behind the dispatcher in
+  `api/quote.js` with a rewrite in `vercel.json`
+  (`tests/api-function-budget.test.mjs` enforces this).
+- Supabase (Postgres) for storage. Staff sign-in via `designer/auth.mjs` in the
+  browser and `server/staff-auth.js` on the server.
+- Claude is called with raw `fetch` to the Messages API (`api/plan-read.js`,
+  `api/design-assistant.js`, `server/brain.js`); there is no `package.json`.
+
+## Tests
+
+```
+node --test tests/
+```
+
+Browser suites are under `tools/browser-tests/`. Commit messages in this repo
+state what was wrong and how many tests pass.

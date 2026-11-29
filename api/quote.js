@@ -34,7 +34,8 @@ const ROUTES = {
   'servicem8-testjob': () => import('../server/servicem8-testjob.js'),
   'ops': () => import('../server/ops.js'),
   'quote-outreach': () => import('../server/quote-outreach.js'),
-  'ops-activity': () => import('../server/ops-activity.js')
+  'ops-activity': () => import('../server/ops-activity.js'),
+  'brain': () => import('../server/brain.js')
 };
 
 function requestedName(req) {
