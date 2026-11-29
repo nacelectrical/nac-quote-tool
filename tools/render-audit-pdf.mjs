@@ -9,8 +9,8 @@ const TITLE = process.argv[3] || 'NAC Tool Readiness Audit';
 const STAMP = new Date().toLocaleDateString('en-AU',
   { day: '2-digit', month: 'short', year: 'numeric' });
 
-import { chromium } from 'playwright';
-const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',args:['--no-sandbox']});
+import { chromium, EXE } from './browser-tests/_chromium.mjs';
+const b=await chromium.launch({executablePath: EXE,args:['--no-sandbox']});
 const p=await b.newPage();
 p.on('pageerror',e=>console.log('[pageerror]',e.message));
 await p.emulateMedia({media:'print', colorScheme:'light'});

@@ -1009,6 +1009,18 @@ function warrantySection(ctx) {
 export function buildPresentation({
   design, customer = {}, job = {}, content = {}, settings = {},
   proposalNumber = '', preparedAt = null, expiresAt = null,
+  /**
+   * WHEN "NOW" IS, so expiry can be tested instead of waited for.
+   *
+   * It defaulted to Date.now() and was read straight off the clock, which
+   * made every test of the accept/decline buttons a test with a shelf life:
+   * the fixture quote expired on 15 November 2026 and on the sixteenth the
+   * suite started failing with "Decline proposal is not on the page" — a
+   * product defect, by the look of it, and in fact a calendar.
+   *
+   * Production passes nothing and gets the clock, exactly as before.
+   */
+  now = null,
   revision = null, status = 'draft', selectedOptionIds = [],
   privacy = {}, intro = '', heroImage = null, productImage = null,
   /** Alternative systems the customer chooses between, and which one. */
@@ -1154,7 +1166,8 @@ export function buildPresentation({
   });
   if (!gate.ok) return { ok: false, blockers: gate.blockers, presentation: null };
 
-  const expired = !!expiresAt && Date.parse(expiresAt) < Date.now();
+  const asAt = now === null || now === undefined ? Date.now() : Date.parse(new Date(now).toISOString());
+  const expired = !!expiresAt && Date.parse(expiresAt) < asAt;
 
   // ── A PHOTOGRAPH OF THE MACHINE THEY ARE ACTUALLY BUYING ───────────────
   //

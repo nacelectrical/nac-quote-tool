@@ -37,8 +37,12 @@ const ROOT = resolve(HERE, '..');
 const OUT = process.argv[2] || resolve(ROOT, 'proof');
 mkdirSync(OUT, { recursive: true });
 
-const CHROME = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
-const PLAYWRIGHT = '/opt/node-tools/node_modules/playwright/index.js';
+// The build number used to be written out here. See
+// browser-tests/_chromium.mjs.
+const CHROME = EXE;
+import { EXE, chromium } from './browser-tests/_chromium.mjs';
+// Playwright used to be reached by absolute path here. The sandbox moves
+// and the path with it; _chromium.mjs resolves it instead.
 
 const SIZES = [
   ['laptop', 1440, 1000],
@@ -93,6 +97,10 @@ export function buildTestQuote(extraContent = {}, draftOver = {}) {
     revision: 1, status: 'issued',
     preparedAt: '2026-10-16T00:00:00Z',
     expiresAt: '2026-11-15T00:00:00Z',
+    // PINNED. Without it this fixture silently expired and the accept
+    // form stopped rendering, so every acceptance check below failed on a
+    // calendar rather than on a defect. See presentation.mjs `now`.
+    now: '2026-10-20T00:00:00Z',
     systemOptions: src.systemOptions,
     chosenSystemId: src.chosenSystemId,
     selectedOptionIds: draftSelectedOptions(draft, { upgrades: UPGRADES }),
@@ -143,8 +151,6 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   console.log('  labelled   ' + (p.testQuote ? 'TEST QUOTE' : 'NOT LABELLED'));
   console.log('\n  wrote ' + file + '  (' + Math.round(html.length / 1024) + ' kB)');
 
-  const pw = await import(PLAYWRIGHT);
-  const chromium = pw.chromium || pw.default.chromium;
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   for (const [name, width, height] of SIZES) {
     const page = await browser.newPage({ viewport: { width, height },

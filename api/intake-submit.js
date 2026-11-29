@@ -26,6 +26,7 @@
 // durable took it.
 import { enquiryFromIntake, toRow as enquiryRow }
   from '../designer/engines/enquiry.mjs';
+import { quickSize, packFromQuickSize } from '../designer/engines/quick-sizer.mjs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
@@ -38,7 +39,18 @@ export default async function handler(req, res) {
   if (!ANTHROPIC) return res.status(500).json({ error: 'Anthropic key missing' });
 
   const b = req.body || {};
-  if (!b.client || !b.planBase64) return res.status(400).json({ error: 'name and floor plan required' });
+
+  // ── TWO WAYS IN, 29 November 2026 ─────────────────────────────────────
+  //
+  // A floor plan, which is the better one, OR the six questions from the
+  // sizer on the intake page. It used to be the plan or nothing, and
+  // "nothing" meant the customer closed the tab and NAC never knew.
+  const quick = b.quickSize && typeof b.quickSize === 'object' ? b.quickSize : null;
+  if (!b.client || (!b.planBase64 && !quick)) {
+    return res.status(400).json({
+      error: 'name, and either a floor plan or the six questions, are required'
+    });
+  }
 
   const MODELS = {
     Daikin: [
@@ -105,6 +117,22 @@ NOT COUNTED:     [excluded rooms, comma-separated on one line]
 NOTES:           [2-4 short bullet lines max — anything the quoter needs to know]`;
 
   let pack = '';
+  let source = b.planBase64 ? 'floor_plan' : 'six_questions';
+  let quickResult = null;
+
+  // ── NO PLAN: NO AI CALL AT ALL ────────────────────────────────────────
+  //
+  // The six answers are arithmetic, not interpretation. Sending them to a
+  // model would be slower, cost money and — the part that matters — put a
+  // generated number where a deterministic one belongs. The same engine the
+  // public page ran is run again here, server-side, so the record is built
+  // from NAC's rules and not from whatever the browser posted.
+  if (!b.planBase64) {
+    quickResult = quickSize(quick.answers || quick);
+    pack = packFromQuickSize(quickResult);
+  }
+
+  if (b.planBase64) {
   try {
     const aiRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -121,6 +149,7 @@ NOTES:           [2-4 short bullet lines max — anything the quoter needs to kn
   } catch (e) {
     return res.status(500).json({ error: 'Design generation failed: ' + e.message });
   }
+  }
 
   const qid = 'NAC-' + String(b.client).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 10) + '-' + Date.now();
 
@@ -129,7 +158,13 @@ NOTES:           [2-4 short bullet lines max — anything the quoter needs to kn
   var kw = area ? Math.round(area * 145 / 100) / 10 : null;
   var prefillOptions = [];
 
-  if (area) {
+  if (quickResult) {
+    // The sizer has already applied the ceiling, insulation and glass
+    // factors, so re-deriving kW from area × 145 here would throw all three
+    // away and quietly disagree with the figure the customer was just shown.
+    kw = quickResult.capacityKw.typical;
+    area = quickResult.conditionedAreaSqM.typical;
+  } else if (area) {
     pack = 'SIZE:            ' + kw + ' kW  (conditioned area ' + area + ' m2 x 145)\n' + pack;
   }
 
@@ -170,6 +205,17 @@ NOTES:           [2-4 short bullet lines max — anything the quoter needs to kn
     id: qid, pack: pack, planUrl: planUrl,
     photoUrls: photoUrls.filter(function (u) { return u !== planUrl; })
   });
+  // The assessment keeps HOW it was arrived at, and the answers themselves.
+  // The pack text says it too, in words, but a field is what the board reads.
+  if (enquiry.assessment) {
+    enquiry.assessment.sizedFrom = source;
+    if (quickResult) {
+      enquiry.assessment.answers = quickResult.answers;
+      enquiry.assessment.capacityKw = quickResult.capacityKw;
+      enquiry.assessment.zones = quickResult.zones;
+      enquiry.assessment.outlets = quickResult.outlets;
+    }
+  }
 
   try {
     const notifyRes = await fetch(NOTIFY, {
@@ -184,6 +230,12 @@ NOTES:           [2-4 short bullet lines max — anything the quoter needs to kn
         existing_ac: b.existingAC || '',
         size_kw: kw ? String(kw) : '',
         conditioned_m2: area ? String(area) : '',
+        // Which path produced the figure above. A size read off a plan and a
+        // size from six taps are not the same claim, and whoever picks this
+        // lead up has to be able to tell them apart at a glance.
+        sized_from: source,
+        size_range_kw: quickResult
+          ? (quickResult.capacityKw.low + '-' + quickResult.capacityKw.high) : '',
         confidence: conf,
         action: act,
         flag: flag,

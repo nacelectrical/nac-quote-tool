@@ -46,6 +46,11 @@ function build(draft, over = {}) {
     status: 'issued',
     preparedAt: '2026-10-16T00:00:00Z',
     expiresAt: '2026-11-15T00:00:00Z',
+    // PINNED, inside the validity. Without it this fixture quietly expired on
+    // 15 November and every check below that needs an Accept button started
+    // failing on the sixteenth — which reads as a broken customer page and is
+    // a calendar. The expired case has its own test, further down.
+    now: '2026-10-20T00:00:00Z',
     systemOptions: src.systemOptions,
     chosenSystemId: src.chosenSystemId,
     selectedOptionIds: draftSelectedOptions(d, { upgrades: UPGRADES }),
@@ -552,6 +557,23 @@ test('the customer can accept, decline or ask a question', () => {
   assert.ok(h.includes('Accept proposal'));
   assert.ok(h.includes('Decline proposal'));
   assert.ok(h.includes('Ask a question'));
+});
+
+test('once it has expired, there is nothing left to accept', () => {
+  // The other half of the same rule, and the reason the test above has to pin
+  // its clock: a quote whose validity has run out must not still carry a
+  // button that commits NAC to a price it set six weeks ago.
+  const p = build(undefined, { now: '2026-12-01T00:00:00Z' });
+  assert.equal(p.presentation.expired, true);
+  assert.equal(p.presentation.acceptance.canAccept, false);
+  const h = renderPresentationHtml(p.presentation, { token: 'tok' });
+  assert.ok(h.includes('This proposal has expired'));
+  // The page's own script still carries 'Accept proposal' as the label it
+  // would restore a button to after a failed submit, so the check is on what
+  // a customer can actually press rather than on the string appearing at all.
+  const visible = h.replace(/<script[\s\S]*?<\/script>/g, '');
+  assert.ok(!visible.includes('Accept proposal'), 'an expired quote still offered Accept');
+  assert.ok(!/<button[^>]*id="accept/i.test(visible), 'the accept button is still rendered');
 });
 
 test('a counted upgrade is a spinner the customer can actually see', () => {

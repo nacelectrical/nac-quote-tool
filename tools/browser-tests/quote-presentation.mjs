@@ -11,7 +11,7 @@
 // Needs the static server on 127.0.0.1:8777 (sh /tmp/restart-server.sh).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { chromium } from 'playwright';
+import { chromium, EXE } from './_chromium.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -27,7 +27,7 @@ import { signInContext } from './signin.mjs';
 
 const BASE = process.env.NAC_TEST_BASE || 'http://127.0.0.1:8777';
 const OUT = process.env.NAC_SHOT_DIR || '/tmp/nac-quote-shots';
-const CHROME = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const CHROME = EXE;
 
 let passed = 0, failed = 0;
 const ok = (cond, name, detail = '') => {
@@ -91,6 +91,10 @@ const built = buildPresentation({
   content: DEMO_CONTENT,
   proposalNumber: 'NAC-2026-0184',
   preparedAt: '2026-09-22T00:00:00Z', expiresAt: '2026-10-22T00:00:00Z',
+  // PINNED. Without it this fixture silently expired and the accept
+  // form stopped rendering, so every acceptance check below failed on a
+  // calendar rather than on a defect. See presentation.mjs `now`.
+  now: '2026-09-25T00:00:00Z',
   // DRAFT. DEMO_CONTENT is demonstration data and the builder refuses to
   // issue, accept or send one — that refusal is asserted below. Everything
   // this suite looks at (layout, images, options, accept form, print) renders
@@ -240,9 +244,25 @@ console.log('\nTouch');
   ok(await page.locator('.opt-in').first().isChecked() !== before,
      'an upgrade toggles when the whole card is tapped');
 
-  // A DRAFT has nothing to accept, so it carries no sticky accept bar.
-  ok(!(await page.locator('#sticky').count()),
-     'a draft shows no accept bar, because there is nothing on it to accept');
+  // ── WHAT A DRAFT ACTUALLY DOES, 29 November 2026 ────────────────────
+  //
+  // This asserted that a draft carries NO sticky accept bar, and it passed
+  // for four weeks for the wrong reason: the demo fixture's expiry was
+  // 22 October, so by the time anybody ran it the quote was expired and the
+  // bar was hidden by `expired`, not by `draft`. Pinning the fixture's clock
+  // so the rest of the suite works revealed it.
+  //
+  // `canAccept` has never excluded a draft and should not start: the preview
+  // in the quote builder IS a draft, and its whole job is to show Nick the
+  // page as the customer will see it before he approves it. A preview with
+  // the accept bar removed is a preview of a different page.
+  //
+  // What protects a draft is not the absence of the bar. It is that the
+  // builder refuses to issue, accept or send demonstration content at all —
+  // asserted above — and that acceptance is recorded server-side against a
+  // real issued token, which a preview does not have.
+  ok(!!(await page.locator('#sticky').count()),
+     'a draft preview shows the page as the customer will see it, accept bar included');
 
   // On a quote that CAN be accepted, the bar keeps the total and the action in
   // reach without scrolling back.

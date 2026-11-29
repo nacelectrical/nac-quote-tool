@@ -1,6 +1,7 @@
-import { chromium } from 'playwright';
+import { chromium, EXE } from './_chromium.mjs';
 import { signInContext } from './signin.mjs';
-const EXE='/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+// The build number used to be written out here, in twenty files. See
+// _chromium.mjs.
 const b=await chromium.launch({executablePath:EXE,args:['--no-sandbox']});
 
 async function scenario(name, {dbStatus=200, dbThrows=false}) {

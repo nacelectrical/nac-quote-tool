@@ -18,11 +18,12 @@
 //   node tools/serve.mjs &   node tools/walkthrough.mjs [outDir]
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { chromium } from 'playwright';
+import { chromium, EXE } from './browser-tests/_chromium.mjs';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+// The build number used to be written out here, in twenty files. See
+// browser-tests/_chromium.mjs.
 const B = 'http://127.0.0.1:8777';
 const OUT = process.argv[2] || resolve(process.cwd(), 'proof/walkthrough');
 mkdirSync(OUT, { recursive: true });

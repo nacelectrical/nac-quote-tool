@@ -12,10 +12,11 @@
 // whichever path opened the quote.
 //
 //   node tools/serve.mjs &   node tools/browser-tests/customers-jobs.mjs
-import { chromium } from 'playwright';
+import { chromium, EXE } from './_chromium.mjs';
 import { signInContext } from './signin.mjs';
 
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+// The build number used to be written out here, in twenty files. See
+// _chromium.mjs.
 const b = await chromium.launch({ executablePath: EXE, args: ['--no-sandbox'] });
 let fail = 0;
 const say = (n, c, x) => { console.log(`  ${c ? 'PASS' : 'FAIL'}  ${n}${x ? '  — ' + x : ''}`); if (!c) fail++; };

@@ -12,9 +12,9 @@
 //   node tools/serve.mjs &   node tools/browser-tests/home-screen.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { chromium } from 'playwright';
-
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+import { chromium, EXE } from './_chromium.mjs';
+// The build number used to be written out here, in twenty files. See
+// _chromium.mjs.
 const B = 'http://127.0.0.1:8777';
 let fail = 0;
 
@@ -44,6 +44,18 @@ await ctx.addInitScript(() => {
     const s = String(u);
     const J = (x) => new Response(JSON.stringify(x),
       { status: 200, headers: { 'Content-Type': 'application/json' } });
+    // The quote screen asks the server what this user may do, so that a
+    // technician is shown an explanation rather than a pricing panel built
+    // from the shipped defaults. Stubbed as the owner here: this suite is
+    // about the plan and the rooms, not about roles.
+    if (s.includes('/api/whoami')) {
+      return J({ ok: true, signedIn: true, email: 'owner@example.invalid',
+                 role: 'owner', rolesConfigured: true,
+                 capabilities: ['view_internal_pricing', 'edit_pricing_settings',
+                                'issue_quote', 'assess', 'view_quote_status',
+                                'prepare_handover', 'confirm_site_facts',
+                                'confirm_deposit'] });
+    }
     if (s.includes('/api/presentation-content')) {
       return J({ content: { upgrades: [], reviews: [], installations: [], images: [] } });
     }

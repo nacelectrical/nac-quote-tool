@@ -7,8 +7,9 @@
 // A page that renders but logs a page error is NOT healthy — check the
 // "not network-blocked" count, which excludes hosts a sandbox may block.
 
-import { chromium } from 'playwright';
-const EXE='/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+import { chromium, EXE } from './browser-tests/_chromium.mjs';
+// The build number used to be written out here, in twenty files. See
+// browser-tests/_chromium.mjs.
 const PAGES=['index.html','admin.html','quotes.html','quote-builder.html','intake.html',
              'next.html','sign.html','splits.html','NAC — Your Ducted AC Details.html',
              // Added as they were built. A screen nobody checks is a screen

@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
-const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',args:['--no-sandbox']});
+import { chromium, EXE } from './_chromium.mjs';
+const b=await chromium.launch({executablePath: EXE,args:['--no-sandbox']});
 let fail=0; const say=(n,c,x)=>{console.log(`  ${c?'PASS':'FAIL'}  ${n}${x?'  — '+x:''}`); if(!c)fail++;};
 for (const page of ['index.html','admin.html','quote-builder.html']) {
   const ctx=await b.newContext({viewport:{width:1400,height:1000}});

@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
-const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',args:['--no-sandbox']});
+import { chromium, EXE } from './_chromium.mjs';
+const b=await chromium.launch({executablePath: EXE,args:['--no-sandbox']});
 let fail=0; const say=(n,c,extra)=>{console.log(`  ${c?'PASS':'FAIL'}  ${n}${extra?'  — '+extra:''}`); if(!c)fail++;};
 
 // Stub Supabase Auth: one valid staff account.

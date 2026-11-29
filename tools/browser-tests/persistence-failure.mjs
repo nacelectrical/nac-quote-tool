@@ -11,11 +11,11 @@
 // and look for a toast. Both went with the designer; the rule did not.
 //
 //   node tools/serve.mjs &   node tools/browser-tests/persistence-failure.mjs
-import { chromium } from 'playwright';
+import { chromium, EXE } from './_chromium.mjs';
 import { signInContext } from './signin.mjs';
 
 const b = await chromium.launch({
-  executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+  executablePath: EXE,
   args: ['--no-sandbox'] });
 let failures = 0;
 const say = (n, c, x) => {

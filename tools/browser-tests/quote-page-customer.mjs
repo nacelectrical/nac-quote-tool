@@ -11,14 +11,15 @@
 //
 //   node tools/browser-tests/quote-page-customer.mjs [phone|ipad|laptop]
 
-import { chromium } from 'playwright';
+import { chromium, EXE } from './_chromium.mjs';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { buildTestQuote } from '../quote-only-proof.mjs';
 import { renderPresentationHtml } from '../../designer/ui/presentation-html.mjs';
 
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+// The build number used to be written out here, in twenty files. See
+// _chromium.mjs.
 const SIZES = { phone: [390, 844], ipad: [820, 1180], laptop: [1440, 1000] };
 const which = process.argv[2] || 'phone';
 const [width, height] = SIZES[which] || SIZES.phone;

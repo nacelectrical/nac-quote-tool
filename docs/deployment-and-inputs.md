@@ -134,6 +134,51 @@ What the installation is worth before anybody has measured a duct.
 the brand, or a figure typed on the quote — and the quote screen says which it
 used.
 
+---
+
+## 3b. The room sizes behind the public sizer — also yours to confirm
+
+**Added 29 November 2026** with the six-question sizer on `/intake.html`.
+
+The sizer turns "3 bedrooms" into square metres, which nobody can do from a
+room count — it is the whole reason NAC asks for a floor plan. So it carries a
+table of typical room sizes. **These are the only invented numbers in it.**
+Everything else is NAC's own: the 145 W/m² rule, the ceiling, insulation and
+glazing factors, the outlet rules and the zoning rule.
+
+They are all in one place, `TYPICAL_AREAS` at the top of
+`designer/engines/quick-sizer.mjs`:
+
+| Room | Low | Typical | High |
+|---|---|---|---|
+| Main bedroom | 12 m² | 14 m² | 17 m² |
+| Other bedrooms, each | 9 m² | 11 m² | 13 m² |
+| Open-plan kitchen, dining and living | 32 m² | 40 m² | 50 m² |
+| Each further living, media or rumpus room | 14 m² | 18 m² | 24 m² |
+| Hallway and entry | 8 m² | 12 m² | 16 m² |
+
+Read the middle column as "a typical Sunshine Coast house that NAC quotes".
+The low and high are what make the answer a range rather than a figure
+pretending to be measured.
+
+**What I need from you:** a look at those five rows. If a NAC open-plan living
+is nearer 45 than 40, the public figure is a kilowatt light on every job it
+quotes. Change the numbers in that table, or tell me what they should be.
+
+They are deliberately **not** on the Settings screen: `nac_settings` is
+owner-only at the database layer now, and a public page cannot read it. Making
+them editable needs a small public settings endpoint — worth doing once the
+figures have settled, not before.
+
+### A sanity check worth knowing about
+
+On the middle answer to every question — standard 2.4 m ceilings, average
+insulation, an ordinary amount of west or north glass — the sizer comes out at
+**exactly 145 W/m²**, which is NAC's own rule. It has to: a public widget that
+quietly disagreed with the rule every NAC quote is sized from would be a second
+opinion on the business's own method. A test fails if it drifts by more than a
+tenth of a watt.
+
 ### What stays blocked while these are empty
 
 Only the **suggested** price ("Work out the price" on the Systems step).

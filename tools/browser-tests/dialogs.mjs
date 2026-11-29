@@ -3,8 +3,9 @@
 //
 // The test fails the run if ANY native dialog appears: Playwright auto-dismisses
 // them, which is exactly the silent-wrong-answer failure this replaces.
-import { chromium } from 'playwright';
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+import { chromium, EXE } from './_chromium.mjs';
+// The build number used to be written out here, in twenty files. See
+// _chromium.mjs.
 const b = await chromium.launch({ executablePath: EXE, args: ['--no-sandbox'] });
 let fail = 0;
 const say = (n, c, x) => { console.log(`  ${c ? 'PASS' : 'FAIL'}  ${n}${x ? '  — ' + x : ''}`); if (!c) fail++; };

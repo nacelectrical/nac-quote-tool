@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import handler from '../api/intake-submit.js';
 
 const realFetch = globalThis.fetch;
+let calledAnthropic = false;
 function res() {
   const o = { code: null, body: null };
   o.status = c => { o.code = c; return o; };
@@ -24,7 +25,14 @@ function res() {
 const BODY = { client: 'Test Customer', phone: '0400000000', address: '1 Test St',
                planBase64: 'AAAA', planMediaType: 'image/png' };
 
-async function run(label, { anthropic = 'k', supaKey = 'k', notifyStatus = 200,
+/** The other way in: six answers and no floor plan. */
+const SIX_ANSWERS = {
+  client: 'Test Customer', phone: '0400000000', address: '1 Test St',
+  quickSize: { answers: { storeys: 'single', bedrooms: '4', living: '2',
+                          ceilings: 'high', glass: 'lots', insulation: 'poor' } }
+};
+
+async function run(label, { body = BODY, anthropic = 'k', supaKey = 'k', notifyStatus = 200,
                             saveStatus = 201, saveThrows = false, notifyThrows = false,
                             // ── THE THIRD DURABLE PATH, ADDED 8 November 2026 ──
                             // The submission now also writes a row to
@@ -33,17 +41,23 @@ async function run(label, { anthropic = 'k', supaKey = 'k', notifyStatus = 200,
                             // the "nothing was recorded" case cannot be
                             // reached: the enquiry write would succeed and the
                             // handler would be right to report a success.
-                            enquiryStatus = 201, enquiryThrows = false }) {
+                            enquiryStatus = 201, enquiryThrows = false,
+                            // Lets a test read what went to the notification
+                            // webhook, which is where the lead's summary is.
+                            capture = null }) {
   process.env.ANTHROPIC_API_KEY = anthropic;
   if (supaKey) process.env.SUPABASE_KEY = supaKey; else delete process.env.SUPABASE_KEY;
+  calledAnthropic = false;
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
     if (u.includes('api.anthropic.com')) {
+      calledAnthropic = true;
       return { ok: true, json: async () => ({ content: [{ type: 'text',
         text: JSON.stringify({ conditionedAreaM2: 120, recommendedKw: 14, confidence: 'high',
           action: 'quote', rooms: [], notes: '' }) }] }) };
     }
     if (u.includes('webhook-trigger') || u.includes('leadconnectorhq')) {
+      if (capture) { try { capture(JSON.parse(opts.body)); } catch (e) { capture(null); } }
       if (notifyThrows) throw new Error('network down');
       return { ok: notifyStatus < 400, status: notifyStatus, text: async () => '' };
     }
@@ -59,7 +73,7 @@ async function run(label, { anthropic = 'k', supaKey = 'k', notifyStatus = 200,
     return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
   };
   const r = res();
-  await handler({ method: 'POST', body: BODY }, r);
+  await handler({ method: 'POST', body }, r);
   const b = r.body || {};
   globalThis.fetch = realFetch;
   return { code: r.code, body: b };
@@ -153,4 +167,57 @@ test('a missing SUPABASE_KEY stops the enquiry write too, and says so', async ()
   const r = await run('nokey', { supaKey: null });
   assert.equal(r.body.enquiryStored, false);
   assert.equal(r.body.saved, false);
+});
+
+// ── THE OTHER WAY IN: SIX ANSWERS, NO FLOOR PLAN ───────────────────────────
+
+test('six answers and no floor plan is a valid submission', async () => {
+  // It used to be the plan or nothing, and "nothing" meant the customer shut
+  // the tab at nine at night and NAC never knew they came.
+  const r = await run('six', { body: SIX_ANSWERS });
+  assert.equal(r.code, 200);
+  assert.equal(r.body.saved, true);
+  assert.equal(r.body.enquiryStored, true);
+  assert.ok(r.body.quoteId);
+});
+
+test('the six-answer path does not call the AI at all', async () => {
+  // The answers are arithmetic, not interpretation. Sending them to a model
+  // would be slower, cost money, and put a generated number where a
+  // deterministic one belongs.
+  await run('no-ai', { body: SIX_ANSWERS });
+  assert.equal(calledAnthropic, false, 'the plan reader was called with no plan');
+
+  // And the plan path still does.
+  await run('ai', { body: BODY });
+  assert.equal(calledAnthropic, true);
+});
+
+test('neither a plan nor the six questions is refused, and says what is needed', async () => {
+  const r = await run('neither', { body: { client: 'Someone', phone: '0400000000' } });
+  assert.equal(r.code, 400);
+  assert.match(r.body.error, /floor plan or the six questions/);
+});
+
+test('a six-answer submission is recorded as such, with its range', async () => {
+  // A size read off a plan and a size from six taps are not the same claim.
+  // Whoever picks the lead up has to be able to tell them apart at a glance.
+  let sent = null;
+  const realRun = await run('record', {
+    body: SIX_ANSWERS,
+    capture: (payload) => { sent = payload; }
+  });
+  assert.equal(realRun.code, 200);
+  assert.ok(sent, 'the notification was not captured');
+  assert.equal(sent.sized_from, 'six_questions');
+  assert.match(sent.size_range_kw, /^\d+(\.\d+)? ?- ?\d+(\.\d+)?$/);
+  assert.equal(sent.confidence, 'LOW', 'six answers is the least confident input there is');
+  assert.equal(sent.action, 'SITE VISIT FIRST');
+});
+
+test('a plan submission is still recorded as a plan submission', async () => {
+  let sent = null;
+  await run('record-plan', { body: BODY, capture: (p) => { sent = p; } });
+  assert.equal(sent.sized_from, 'floor_plan');
+  assert.equal(sent.size_range_kw, '');
 });

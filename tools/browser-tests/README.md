@@ -28,6 +28,7 @@ node tools/browser-tests/plan-step.mjs              # floor plan + rooms: labels
 node tools/browser-tests/dashboard.mjs              # the board: unavailable is not zero
 node tools/browser-tests/pricing-setup.mjs          # the allowances: units, GST, validation, owner only
 node tools/browser-tests/roles-ui.mjs               # the quote screen as a technician vs an owner
+node tools/browser-tests/quick-sizer.mjs            # the public six-question sizer: range, no price, no plan needed
 node tools/browser-tests/material-rates.mjs         # every rate is enterable and persists
 node tools/page-health.mjs                          # every page: console + network errors
 node tools/pdf-render.mjs <file.pdf> 1,2             # look at a generated PDF
@@ -35,6 +36,14 @@ node tools/pdf-check.mjs  <file.pdf>                 # read one back: text, marg
 ```
 
 Each exits non-zero on failure.
+
+None of them names a Chromium build number any more. `_chromium.mjs` asks
+Playwright where its own browser is, and reaches Playwright through
+`createRequire` because it is installed globally and ESM does not read
+NODE_PATH. The sandbox was rebuilt on 29 November with a different Chromium
+in a differently-named directory and all twenty suites stopped launching at
+once — not with a test failure, which would have been useful, but with
+"executable doesn't exist".
 
 `persistence-designs.mjs` clears localStorage between loads on purpose: it is
 the only way to prove a design came back from the DATABASE rather than the

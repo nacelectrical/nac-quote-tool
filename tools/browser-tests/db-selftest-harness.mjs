@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
-const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium-1194/chrome-linux/chrome',args:['--no-sandbox']});
+import { chromium, EXE } from './_chromium.mjs';
+const b=await chromium.launch({executablePath: EXE,args:['--no-sandbox']});
 
 // A stub that behaves like a healthy project, so we can prove the test reports PASS
 // only when the database really does each thing.

@@ -15,8 +15,9 @@
 //   node tools/serve.mjs &   node tools/browser-tests/pricing-setup.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { chromium } from 'playwright';
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+import { chromium, EXE } from './_chromium.mjs';
+// The build number used to be written out here, in twenty files. See
+// _chromium.mjs.
 const B = 'http://127.0.0.1:8777';
 let fail = 0;
 const step = async (n, fn) => {

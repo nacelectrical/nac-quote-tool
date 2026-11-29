@@ -56,8 +56,12 @@ const DERIVED = resolve(CONTENT, 'images');
 const MAX_EDGE = 1400;
 const QUALITY = 0.86;
 
-const CHROME = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
-const PLAYWRIGHT = '/opt/node-tools/node_modules/playwright/index.js';
+// The build number used to be written out here. See
+// browser-tests/_chromium.mjs.
+const CHROME = EXE;
+import { EXE, chromium } from './browser-tests/_chromium.mjs';
+// Playwright used to be reached by absolute path here. The sandbox moves
+// and the path with it; _chromium.mjs resolves it instead.
 
 function slug(file) {
   return String(file).replace(/^.*\//, '').replace(/\.[a-z]+$/i, '');
@@ -66,8 +70,6 @@ function slug(file) {
 export async function importPhotos({ check = false } = {}) {
   const manifest = JSON.parse(readFileSync(SOURCE, 'utf8'));
   const photos = manifest.photos || [];
-  const pw = await import(PLAYWRIGHT);
-  const chromium = pw.chromium || pw.default.chromium;
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   const page = await browser.newPage();
 

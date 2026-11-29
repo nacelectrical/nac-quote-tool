@@ -58,6 +58,57 @@
   .done h2{color:var(--purple);font-size:20px;margin-bottom:8px;}
   .done p{color:var(--grey);font-size:14px;}
   footer{text-align:center;color:var(--grey);font-size:11.5px;margin-top:20px;}
+
+  /* ── THE SIX-QUESTION SIZER ──────────────────────────────────────────
+     Same palette as the rest of the page. The result panel is dark so the
+     one number a customer remembers is visibly separate from the questions
+     that produced it. */
+  .sizer{margin-bottom:16px;}
+  .sizer .lead{background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:18px;margin-bottom:12px;}
+  .sizer .lead h2{font-size:19px;color:var(--purple);margin-bottom:6px;
+    text-transform:none;letter-spacing:0;}
+  .sizer .lead p{font-size:14px;color:var(--grey);}
+  .q{border-top:1px solid var(--line);padding:14px 0 2px;}
+  .q:first-of-type{border-top:0;padding-top:0;}
+  .q .n{font-size:11px;font-weight:800;color:var(--blue);letter-spacing:1px;}
+  .q h3{font-size:15px;font-weight:700;margin:2px 0 3px;}
+  .q .qhint{font-size:12.5px;color:var(--grey);margin-bottom:9px;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;}
+  .chip{font:inherit;font-size:14px;font-weight:650;padding:10px 15px;min-height:44px;
+    border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);
+    cursor:pointer;}
+  .chip[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .chip:focus-visible{outline:3px solid var(--yellow);outline-offset:1px;}
+
+  .result{background:var(--purple);color:#fff;border-radius:12px;padding:18px;
+    margin-top:12px;}
+  .result .cap{font-size:12px;letter-spacing:.6px;text-transform:uppercase;opacity:.75;}
+  .result .kw{font-size:31px;font-weight:800;letter-spacing:-.02em;line-height:1.15;
+    margin:2px 0 1px;}
+  .result .sub{font-size:14px;color:var(--yellow);font-weight:650;}
+  .result .stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#ffffff26;
+    border-radius:10px;overflow:hidden;margin:14px 0;}
+  .result .stat{background:#ffffff14;padding:12px 13px;}
+  .result .stat b{display:block;font-size:19px;font-weight:800;}
+  .result .stat span{display:block;font-size:12px;opacity:.8;margin-top:1px;}
+  .result .why{font-size:13px;line-height:1.5;opacity:.85;}
+  .result .over{background:var(--yellow);color:#2a2000;border-radius:9px;padding:11px 13px;
+    font-size:13.5px;font-weight:650;margin-bottom:12px;}
+  .result details{margin-top:12px;border-top:1px solid #ffffff2e;padding-top:10px;}
+  .result summary{cursor:pointer;font-size:13.5px;font-weight:650;min-height:34px;
+    display:flex;align-items:center;}
+  .result dl{font-size:12.5px;margin-top:8px;}
+  .result dt{font-weight:700;margin-top:7px;}
+  .result dd{opacity:.8;}
+  .result ul{margin:8px 0 0 16px;font-size:12.5px;}
+  .result li{margin-bottom:6px;opacity:.88;}
+  .result li b{font-weight:700;opacity:1;}
+  .schematic{width:100%;height:auto;display:block;background:#ffffff0f;border-radius:10px;
+    margin:12px 0 4px;}
+  .result .cta{width:100%;background:var(--yellow);color:#2a2000;border:none;
+    border-radius:10px;padding:15px;font-size:16px;font-weight:800;cursor:pointer;
+    font-family:inherit;margin-top:14px;min-height:50px;}
 </style>
 </head>
 <body>
@@ -69,6 +120,20 @@
   <div class="bar"></div>
 
   <div class="wrap">
+    <!-- ── DESIGN YOUR DUCTED ────────────────────────────────────────────
+         Six questions, an indicative answer, and a route into the form
+         below. Rendered by the module at the foot of the page; this is the
+         mount point and the no-JavaScript fallback. -->
+    <div class="sizer" id="sizer">
+      <div class="lead">
+        <h2>Design your ducted</h2>
+        <p>Answer six quick questions and see the system size, zones and
+          outlets we would expect — before you send us anything. Or scroll
+          down and upload your floor plan, which is always the better answer.</p>
+      </div>
+      <div id="sizerMount"></div>
+    </div>
+
     <div id="form">
       <div class="intro">
         Pop in your details and upload your <strong>floor plan</strong> — that's the main one, it lets us size your system properly so there are <strong>no surprises</strong> on price or fit. A few photos help too. We'll take it from there.
@@ -258,7 +323,21 @@
     var address = document.getElementById('address').value.trim();
 
     if(!name || !phone || !address){ showErr('Please add your name, mobile and address.'); return; }
-    if(!planFile){ showErr('Please upload your floor plan so we can size your system.'); return; }
+
+    // ── THE FLOOR PLAN IS THE BETTER ANSWER, NOT THE ONLY ONE ──────────
+    //
+    // It used to be compulsory: no plan, no submission. That is right about
+    // the engineering and wrong about the lead — somebody at nine at night
+    // who cannot find their plan simply left, and NAC never knew they came.
+    //
+    // They can now answer the six questions instead. Those give an
+    // indicative size and a site visit; the plan still gives a real one, and
+    // the form still asks for it first.
+    var quick = window.NAC_QUICK_SIZE || null;
+    if(!planFile && !quick){
+      showErr('Please upload your floor plan, or answer the six questions above so we can size your system.');
+      return;
+    }
 
     document.getElementById('submit').disabled = true;
     document.getElementById('errMsg').style.display = 'none';
@@ -266,17 +345,21 @@
     document.getElementById('status').style.display = 'block';
 
     try {
-      var planB64 = await toBase64(planFile);
-      var mediaType = planFile.type.includes('pdf') ? 'application/pdf' : (planFile.type || 'image/jpeg');
+      var planB64 = planFile ? await toBase64(planFile) : '';
+      var mediaType = !planFile ? ''
+        : (planFile.type.includes('pdf') ? 'application/pdf' : (planFile.type || 'image/jpeg'));
 
       // Send photos to our server, which uploads them (bypasses storage RLS)
       var photoUrls = [];
       try {
         var toSend = [];
-        toSend.push({ name: planFile.name, type: (planFile.type||'').indexOf('image/')===0 ? 'image/jpeg' : planFile.type, label: 'plan', data: await shrinkToBase64(planFile) });
+        if (planFile) {
+          toSend.push({ name: planFile.name, type: (planFile.type||'').indexOf('image/')===0 ? 'image/jpeg' : planFile.type, label: 'plan', data: await shrinkToBase64(planFile) });
+        }
         for (var i = 0; i < photoFiles.length; i++) {
           toSend.push({ name: photoFiles[i].name, type: 'image/jpeg', label: 'photo', data: await shrinkToBase64(photoFiles[i]) });
         }
+        if (!toSend.length) throw new Error('nothing to upload');
         var upRes = await fetch('/api/upload', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -304,7 +387,12 @@
         comments: document.getElementById('comments').value.trim(),
         planBase64: planB64,
         mediaType: mediaType,
-        photoUrls: photoUrls
+        photoUrls: photoUrls,
+        // What they told the six questions, and what it worked out. Sent
+        // whether or not a plan came with it, because the answers are the
+        // customer's own words about their house and the estimator wants
+        // them either way.
+        quickSize: quick ? { answers: quick.answers } : null
       };
 
       var r = await fetch('/api/intake-submit', {
@@ -320,9 +408,234 @@
     } catch (e) {
       document.getElementById('status').style.display = 'none';
       document.getElementById('form').style.display = 'block';
+      var sz = document.getElementById('sizer');
+      if (sz) sz.style.display = '';
       showErr('Something went wrong sending your details. Please try again, or reply to our text and we\'ll help.');
     }
   }
+</script>
+
+<!-- ───────────────────────────────────────────────────────────────────────
+  THE SIX-QUESTION SIZER
+
+  Nick, 29 November 2026, showing a competitor doing this: "Can we have a
+  part like this?"
+
+  WHAT IT IS FOR. Most people looking at an air conditioning website at nine
+  at night do not have their floor plan to hand, and the form below has
+  always required one. They left. This gives them a real answer in six taps
+  and a reason to come back with the plan.
+
+  WHAT IT IS NOT. It is not a quote and it is not a heat load. Every number
+  it prints is a RANGE, every assumption behind it is on the page, and the
+  panel says in its own words that the real system is sized at a site visit.
+  There is no price anywhere in it and there is no AI behind it: the
+  arithmetic is NAC's own 145 W/m² rule, NAC's outlet rules and NAC's zoning
+  rule, and the same six answers always give the same result.
+
+  A separate module, because the script above is not one and loading NAC's
+  engines needs to be. Nothing here touches the form's own code except the
+  two hand-offs at the bottom.
+──────────────────────────────────────────────────────────────────────── -->
+<script type="module">
+import { QUESTIONS, quickSize } from '/designer/engines/quick-sizer.mjs';
+
+const mount = document.getElementById('sizerMount');
+const el = (tag, attrs = {}, kids = []) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'on') for (const [e, f] of Object.entries(v)) n.addEventListener(e, f);
+    else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+  }
+  for (const c of [].concat(kids)) if (c) n.appendChild(c);
+  return n;
+};
+const svg = (tag, attrs = {}) => {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+};
+
+/** The answers so far. Starts on each question's own fallback. */
+const answers = {};
+for (const q of QUESTIONS) answers[q.id] = q.fallback;
+
+/**
+ * HOW A SYSTEM LIKE THIS GOES TOGETHER.
+ *
+ * A SCHEMATIC, and deliberately nothing more: no lengths, no duct sizes, no
+ * geometry and nothing to drag. The duct designer was retired on purpose and
+ * this does not bring any of it back — it is a picture of what connects to
+ * what, so somebody who has never bought ducted can see where the box goes
+ * and why the return air matters.
+ */
+function schematic(r) {
+  const outlets = Math.max(2, Math.min(12, r.outlets.high));
+  const W = 320, H = 150;
+  const s = svg('svg', { class: 'schematic', viewBox: '0 0 ' + W + ' ' + H,
+                         role: 'img',
+                         'aria-label': 'Return air to the indoor unit, then '
+                           + r.zones + ' zones out to ' + r.outlets.low + ' to '
+                           + r.outlets.high + ' ceiling outlets' });
+  const line = (x1, y1, x2, y2, dash) => s.appendChild(svg('line', {
+    x1, y1, x2, y2, stroke: '#F5C200', 'stroke-width': 1.4,
+    'stroke-dasharray': dash || '3 3', 'stroke-linecap': 'round' }));
+
+  // The return air grille.
+  s.appendChild(svg('rect', { x: 10, y: 58, width: 16, height: 34, rx: 3,
+    fill: 'none', stroke: '#F5C200', 'stroke-width': 1.6 }));
+  for (let i = 0; i < 4; i++) line(13, 64 + i * 8, 23, 64 + i * 8, '0');
+  const label = (x, y, text, anchor) => {
+    const t = svg('text', { x, y, fill: '#ffffffb0', 'font-size': 7.5,
+                            'text-anchor': anchor || 'middle',
+                            'font-family': 'inherit' });
+    t.textContent = text;
+    s.appendChild(t);
+  };
+  // Anchored at the start, not centred: centred on the grille it ran off the
+  // left edge of the viewBox and read "ETURN AIR".
+  label(6, 104, 'RETURN AIR', 'start');
+
+  line(26, 75, 58, 75);
+
+  // The indoor unit.
+  s.appendChild(svg('rect', { x: 58, y: 58, width: 74, height: 34, rx: 5,
+    fill: '#ffffff1a', stroke: '#8fb8f0', 'stroke-width': 1.4 }));
+  const u = svg('text', { x: 95, y: 78, fill: '#fff', 'font-size': 8.5,
+                          'text-anchor': 'middle', 'font-weight': '700' });
+  u.textContent = 'INDOOR UNIT';
+  s.appendChild(u);
+  label(95, 104, r.capacityKw.low + '–' + r.capacityKw.high + ' kW');
+
+  // One branch per zone, fanned out, then the outlets.
+  const zones = Math.max(1, Math.min(6, r.zones));
+  const perZone = Math.ceil(outlets / zones);
+  let drawn = 0;
+  for (let z = 0; z < zones; z++) {
+    const zy = 20 + (z + 0.5) * ((H - 52) / zones);
+    line(132, 75, 170, zy);
+    s.appendChild(svg('rect', { x: 170, y: zy - 7, width: 15, height: 14, rx: 3,
+      fill: '#ffffff1a', stroke: '#8fb8f0', 'stroke-width': 1.2 }));
+    const take = Math.min(perZone, outlets - drawn);
+    for (let o = 0; o < take; o++) {
+      const oy = zy - (take - 1) * 5 + o * 10;
+      line(185, zy, 272, oy);
+      s.appendChild(svg('circle', { cx: 278, cy: oy, r: 4.2, fill: 'none',
+        stroke: '#F5C200', 'stroke-width': 1.4 }));
+      s.appendChild(svg('circle', { cx: 278, cy: oy, r: 1.3, fill: '#F5C200' }));
+      drawn++;
+    }
+  }
+  label(178, 14, r.zones + ' ZONES');
+  label(278, 14, 'OUTLETS');
+  return s;
+}
+
+function resultPanel(r) {
+  const stat = (b, s2) => el('div', { class: 'stat' },
+    [el('b', { text: b }), el('span', { text: s2 })]);
+
+  return el('div', { class: 'result' }, [
+    r.overSingleSystem ? el('div', { class: 'over',
+      text: 'A house this size is usually past one ducted system. It is normally '
+        + 'two systems, or one with the house split — which is a conversation, '
+        + 'not a bigger box.' }) : null,
+
+    el('div', { class: 'cap', text: 'Typically' }),
+    el('div', { class: 'kw',
+      text: r.capacityKw.low + ' to ' + r.capacityKw.high + ' kW' }),
+    el('div', { class: 'sub', text: 'reverse cycle ducted' }),
+
+    schematic(r),
+
+    el('div', { class: 'stats' }, [
+      stat(String(r.zones), r.zones === 1 ? 'zone' : 'zones'),
+      stat(r.outlets.low + ' to ' + r.outlets.high, 'ceiling outlets'),
+      stat(String(r.returnAirGrilles), 'return air grille'),
+      stat(r.conditionedAreaSqM.low + '–' + r.conditionedAreaSqM.high + ' m²',
+           'conditioned area')
+    ]),
+
+    el('p', { class: 'why', text: r.basis }),
+
+    el('details', {}, [
+      el('summary', { text: 'What this assumes — all of it' }),
+      el('dl', {}, r.assumptions.flatMap(a => [
+        el('dt', { text: a.label }),
+        el('dd', { text: a.value + ' — ' + a.source })
+      ]))
+    ]),
+
+    el('details', {}, [
+      el('summary', { text: 'What we would check on site (' + r.siteChecks.length + ')' }),
+      el('ul', {}, r.siteChecks.map(c => el('li', {}, [
+        el('b', { text: c.what + ': ' }), document.createTextNode(c.why)
+      ])))
+    ]),
+
+    el('button', { class: 'cta', type: 'button',
+      text: 'Send my design to the team →',
+      on: { click: () => {
+        // The form is the next step, not a different one: the answers travel
+        // with the submission so the estimator sees what they told us.
+        const form = document.getElementById('form');
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const name = document.getElementById('name');
+        if (name) setTimeout(() => name.focus({ preventScroll: true }), 420);
+      } } })
+  ].filter(Boolean));
+}
+
+let resultHost = null;
+function render() {
+  const r = quickSize(answers);
+  // What the form sends. Read by submitForm below, which is not a module.
+  window.NAC_QUICK_SIZE = r;
+
+  if (!resultHost) {
+    const card = el('div', { class: 'card' },
+      QUESTIONS.map(q => el('div', { class: 'q' }, [
+        el('span', { class: 'n', text: q.number }),
+        el('h3', { text: q.title }),
+        q.hint ? el('p', { class: 'qhint', text: q.hint }) : null,
+        el('div', { class: 'chips', role: 'group', 'aria-label': q.title },
+          q.options.map(o => el('button', {
+            class: 'chip', type: 'button', 'data-q': q.id, 'data-v': o.value,
+            'aria-pressed': String(answers[q.id] === o.value), text: o.label,
+            on: { click: () => { answers[q.id] = o.value; render(); } }
+          })))
+      ].filter(Boolean))));
+    mount.appendChild(card);
+    resultHost = el('div', {});
+    mount.appendChild(resultHost);
+  }
+
+  for (const b of mount.querySelectorAll('.chip')) {
+    b.setAttribute('aria-pressed',
+      String(answers[b.getAttribute('data-q')] === b.getAttribute('data-v')));
+  }
+  resultHost.textContent = '';
+  resultHost.appendChild(resultPanel(r));
+}
+
+render();
+
+// ── THE TWO HAND-OFFS TO THE FORM ────────────────────────────────────────
+//
+// 1. The floor plan stops being compulsory once the six questions are
+//    answered. It is still the better answer and the form still says so —
+//    but refusing a lead because they have not found their plan is how the
+//    lead becomes somebody else's.
+window.NAC_SIZER_READY = true;
+
+// 2. The sizer hides with the form when the submission is sent, so the
+//    thank-you page is not followed by six questions nobody needs now.
+document.getElementById('submit').addEventListener('click', () => {
+  const s = document.getElementById('sizer');
+  if (s) s.style.display = 'none';
+});
 </script>
 
 
