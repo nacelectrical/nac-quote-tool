@@ -31,14 +31,17 @@ function pngSize(path) {
 }
 
 /** The pages that ARE the internal app. */
-const STAFF = ['quotes.html', 'quote-builder.html', 'index.html', 'admin.html', 'setup.html'];
+const STAFF = ['workspace.html', 'quotes.html', 'quote-builder.html', 'index.html', 'admin.html', 'setup.html'];
 
 test('the manifest says what it has to for an installed app', () => {
   assert.equal(MANIFEST.name, 'NAC Quotes');
   assert.ok(MANIFEST.short_name.length <= 12, 'the short name is truncated under an icon');
   assert.equal(MANIFEST.display, 'standalone', 'it would open in a browser tab');
-  // The portal, not whichever page was open when it was installed.
-  assert.equal(MANIFEST.start_url, '/quotes.html');
+  // The workspace (Nick, 29 November 2026: "Nick opens NAC → sees today's
+  // jobs"), not whichever page was open when it was installed. The id stays
+  // the portal's, so an existing install is the same app, not a second one.
+  assert.equal(MANIFEST.start_url, '/workspace.html');
+  assert.equal(MANIFEST.id, '/quotes.html');
   assert.equal(MANIFEST.scope, '/');
   assert.match(MANIFEST.theme_color, /^#[0-9a-f]{6}$/i);
   assert.match(MANIFEST.background_color, /^#[0-9a-f]{6}$/i);
@@ -118,7 +121,7 @@ test('the maskable icon keeps the mark inside the safe zone', () => {
 
 test('the shortcuts go where they say', () => {
   const urls = (MANIFEST.shortcuts || []).map(s => s.url);
-  assert.deepEqual(urls, ['/quote-builder.html', '/quotes.html']);
+  assert.deepEqual(urls, ['/workspace.html', '/quote-builder.html', '/quotes.html']);
   for (const s of MANIFEST.shortcuts) {
     assert.ok(existsSync(ROOT + s.url), s.url + ' is a shortcut to a page that is not there');
   }

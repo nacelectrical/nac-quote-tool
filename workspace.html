@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<!--
+  NAC — THE WORKSPACE
+
+  Nick, 29 November 2026: one company workspace. "Nick opens NAC → sees today's
+  available jobs and attention items → opens a job → asks a question about it
+  → gets an answer supported by its records → saves an internal task."
+
+  Built on what was already here, not beside it:
+    · the attention items are the board's own (workflow.mjs dashboard()),
+    · the quote tool, the portal and the board are one tap away,
+    · the assistant is Ask NAC (/api/brain), now handed the job's records,
+    · jobs come from ServiceM8 with the key the handover already uses.
+
+  The rules: a source that could not be read says so and is never an empty
+  list; every record says where it came from and when; nothing here sends,
+  buys, books or writes to accounts. A draft is text for Nick to send himself.
+
+  Staff only, behind the same sign-in as every internal screen. Every customer
+  record shown is rendered as text, never as HTML.
+-->
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NAC</title>
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NAC Quotes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0c24">
+<style>
+  :root{
+    --bg:#0b0d14;--s1:#11151f;--s2:#161b28;--s3:#1d2333;--line:#252c3f;--line2:#2f3750;
+    --ink:#eceff6;--ink2:#c3c8d6;--muted:#8890a5;--yellow:#F5C200;--blue:#5b9bff;
+    --ok:#3fbf75;--warn:#e0a53a;--bad:#ef6b5e;--off:#5d6579;
+    --r:16px;--side:240px;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{background:var(--bg)}
+  body{font:16px/1.5 var(--font);color:var(--ink);background:var(--bg);
+       -webkit-text-size-adjust:100%;min-height:100vh}
+  a{color:var(--blue)}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+  /* ── Frame: sidebar on desktop, tab bar on a phone ─────────────────── */
+  .side{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--s1);
+        border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 14px;z-index:5}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 6px 18px}
+  .brand img{width:58px;height:33px;object-fit:contain;background:#fff;border-radius:7px;padding:3px}
+  .brand b{font-size:15px;letter-spacing:.02em}
+  .brand span{display:block;font-size:11.5px;color:var(--muted);font-weight:500}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav a{display:flex;align-items:center;gap:11px;padding:10px 10px;border-radius:10px;color:var(--ink2);
+         text-decoration:none;font-weight:550;font-size:14.5px}
+  .nav a svg{width:19px;height:19px;flex:0 0 auto;opacity:.85}
+  .nav a.on{background:var(--s3);color:var(--ink)}
+  .nav a.on svg{color:var(--yellow);opacity:1}
+  .nav .sep{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+            padding:16px 10px 6px}
+  .side .who{margin-top:auto;font-size:12.5px;color:var(--muted);padding:10px}
+  main{margin-left:var(--side);min-height:100vh}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 28px 60px}
+  .tabs{display:none}
+
+  @media (max-width:820px){
+    .side{display:none}
+    main{margin-left:0}
+    .wrap{padding:calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+    .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(17,21,31,.96);
+          backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);
+          padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+    .tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);
+            text-decoration:none;font-size:11px;font-weight:600;padding:6px 0;min-height:48px}
+    .tabs a svg{width:22px;height:22px}
+    .tabs a.on{color:var(--yellow)}
+  }
+
+  /* ── Type and surfaces ─────────────────────────────────────────────── */
+  h1{font-size:28px;letter-spacing:-.02em;line-height:1.2}
+  h2{font-size:17px;letter-spacing:-.01em;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  h2 .count{font-size:12.5px;color:var(--muted);font-weight:600}
+  .sub{color:var(--muted);font-size:14.5px}
+  .card{background:var(--s2);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:1fr 1fr}
+  @media (max-width:820px){ .g2{grid-template-columns:1fr} h1{font-size:24px} }
+  section{margin-top:26px}
+  .hero{background:radial-gradient(120% 140% at 0% 0%,rgba(245,194,0,.10),transparent 55%),
+        linear-gradient(135deg,#151b2c,#10141f);border:1px solid var(--line);border-radius:20px;padding:22px}
+  .hero .date{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+  .hero h1{margin-top:4px}
+  .brief{margin-top:12px;color:var(--ink2);font-size:15.5px;max-width:62ch}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink2);
+        background:rgba(255,255,255,.04);border:1px solid var(--line2);border-radius:999px;padding:5px 11px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--off);flex:0 0 auto}
+  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+
+  .askbar{display:flex;gap:8px;margin-top:16px;background:var(--s1);border:1px solid var(--line2);
+          border-radius:14px;padding:6px}
+  .askbar input{flex:1;min-width:0;background:transparent;border:0;outline:0;padding:10px 10px;font-size:16px}
+  .btn{background:var(--yellow);color:#14141c;border:0;border-radius:10px;font-weight:700;padding:0 16px;
+       min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;
+       white-space:nowrap}
+  .btn.ghost{background:var(--s3);color:var(--ink);border:1px solid var(--line2);font-weight:600}
+  .btn.small{min-height:36px;padding:0 12px;font-size:14px;border-radius:9px}
+  .btn:disabled{opacity:.5;cursor:default}
+  .row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+  /* priority cards */
+  .prio{display:block;text-decoration:none;color:inherit;background:var(--s2);border:1px solid var(--line);
+        border-left:4px solid var(--warn);border-radius:var(--r);padding:16px 16px 14px}
+  .prio.info{border-left-color:var(--blue)}
+  .prio.bad{border-left-color:var(--bad)}
+  .prio .k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--warn)}
+  .prio.info .k{color:var(--blue)} .prio.bad .k{color:var(--bad)}
+  .prio .t{font-size:18px;font-weight:650;margin-top:4px;line-height:1.3}
+  .prio .d{color:var(--ink2);font-size:14.5px;margin-top:4px}
+  .prio .a{color:var(--blue);font-size:14px;font-weight:600;margin-top:8px}
+
+  /* jobs */
+  .job{display:block;text-decoration:none;color:inherit;background:var(--s2);border:1px solid var(--line);
+       border-radius:var(--r);padding:15px 16px}
+  .job:active,.prio:active{background:var(--s3)}
+  .job .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+  .job .t{font-weight:650;font-size:16.5px}
+  .job .when{font-variant-numeric:tabular-nums;font-weight:700;color:var(--yellow);white-space:nowrap}
+  .job .d{color:var(--ink2);font-size:14.5px;margin-top:3px}
+  .job .m{color:var(--muted);font-size:13px;margin-top:6px}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;
+        background:var(--s3);color:var(--ink2);border:1px solid var(--line2)}
+  .pill.ok{color:var(--ok);border-color:rgba(63,191,117,.35)}
+  .pill.warn{color:var(--warn);border-color:rgba(224,165,58,.35)}
+  .pill.bad{color:var(--bad);border-color:rgba(239,107,94,.35)}
+  .unavail{border:1px dashed var(--line2);border-radius:var(--r);padding:16px;color:var(--warn);
+           background:rgba(224,165,58,.05);font-size:14.5px}
+  .unavail b{display:block;color:var(--ink);margin-bottom:2px}
+  .empty{color:var(--muted);font-size:14.5px;padding:6px 2px}
+
+  /* detail lists */
+  dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:15px}
+  dt{color:var(--muted)} dd{overflow-wrap:anywhere}
+  .note{border-top:1px solid var(--line);padding:10px 0}
+  .note:first-child{border-top:0}
+  .note .nd{font-size:12.5px;color:var(--muted)}
+  .note .nt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;margin-top:2px}
+  .src{font-size:12.5px;color:var(--muted);margin-top:10px}
+
+  /* chat */
+  .chat{display:flex;flex-direction:column;gap:12px}
+  .msg{display:flex}
+  .msg .b{border-radius:16px;padding:11px 14px;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15.5px}
+  .msg.user{justify-content:flex-end}
+  .msg.user .b{background:#26314f;border-bottom-right-radius:5px}
+  .msg.assistant .b{background:var(--s2);border:1px solid var(--line);border-bottom-left-radius:5px}
+  .msg.error .b{background:rgba(239,107,94,.08);border:1px solid rgba(239,107,94,.35);color:#ffb3aa}
+  .msg .meta{font-size:12px;color:var(--muted);margin-top:8px;white-space:normal}
+  .msg .meta .warn{color:var(--warn);font-weight:600}
+  .composer{display:flex;gap:8px;margin-top:14px;align-items:flex-end}
+  .composer textarea{flex:1;min-width:0;background:var(--s1);border:1px solid var(--line2);border-radius:12px;
+                     padding:11px 12px;resize:none;max-height:160px;font-size:16px;outline:0}
+  .composer textarea:focus,.field input:focus,.field textarea:focus,.search:focus{border-color:var(--blue)}
+  .thinking{color:var(--muted);font-size:14px}
+
+  /* forms */
+  .field{display:block;margin-top:12px}
+  .field span{display:block;font-size:13px;color:var(--muted);font-weight:600;margin-bottom:5px}
+  .field input,.field textarea,.field select,.search{width:100%;background:var(--s1);border:1px solid var(--line2);
+        border-radius:10px;padding:10px 12px;font-size:16px;outline:0}
+  .field textarea{min-height:96px;resize:vertical}
+  .check{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14.5px;color:var(--ink2)}
+  .check input{width:20px;height:20px;margin-top:2px;accent-color:var(--yellow)}
+  .err{color:var(--bad);font-size:14px;margin-top:8px}
+  .okmsg{color:var(--ok);font-size:14px;margin-top:8px}
+
+  /* memory and tasks */
+  .item{background:var(--s2);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+  .item .t{font-weight:650;font-size:16px}
+  .item .body{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2);font-size:14.5px;margin-top:4px}
+  .item .m{font-size:12.5px;color:var(--muted);margin-top:8px}
+  .item.done .t{text-decoration:line-through;color:var(--muted)}
+  .item.archived{opacity:.6}
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .toolbar .search{flex:1;min-width:200px}
+
+  /* connections */
+  .conn{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line)}
+  .conn:first-child{border-top:0}
+  .conn .dot{margin-top:7px;width:10px;height:10px}
+  .conn .n{font-weight:650}
+  .conn .s{font-size:13.5px;color:var(--ink2)}
+  .conn .w{font-size:12px;color:var(--muted);margin-top:2px}
+  .conn .btn{margin-left:auto}
+
+  .back{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);text-decoration:none;font-weight:600;
+        font-size:14.5px;margin-bottom:12px}
+  /* onboarding */
+  .bar{height:8px;background:var(--s3);border-radius:999px;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#d9a900,var(--yellow));border-radius:999px}
+  .ob-item{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-top:1px solid var(--line)}
+  .ob-item:first-child{border-top:0}
+  .tick{flex:0 0 auto;width:26px;height:26px;border-radius:50%;border:2px solid var(--line2);background:transparent;
+        display:flex;align-items:center;justify-content:center;color:#14141c;font-weight:800;font-size:14px;margin-top:1px}
+  .tick.on{background:var(--ok);border-color:var(--ok)}
+  .ob-item .t{font-weight:600}
+  .ob-item a.t{color:var(--ink);text-decoration:none}
+  .ob-item .d{font-size:13.5px;color:var(--muted);margin-top:2px}
+  .ob-item.done .t{color:var(--muted)}
+  .doc{font-size:16px;line-height:1.65;color:var(--ink2);max-width:72ch}
+  .doc h1,.doc h2,.doc h3,.doc h4{color:var(--ink);margin:26px 0 10px;line-height:1.3}
+  .doc h1{font-size:26px;margin-top:0} .doc h2{font-size:20px} .doc h3{font-size:17px} .doc h4{font-size:15.5px}
+  .doc p,.doc ul,.doc ol,.doc pre,.doc blockquote,.doc .tw{margin:0 0 14px}
+  .doc ul,.doc ol{padding-left:22px} .doc li{margin:4px 0}
+  .doc strong{color:var(--ink)}
+  .doc code{background:var(--s3);border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:.9em}
+  .doc pre{background:var(--s1);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;font-size:13px;line-height:1.45}
+  .doc pre code{background:none;border:0;padding:0}
+  .doc blockquote{border-left:3px solid var(--yellow);padding-left:12px;color:var(--ink2)}
+  .doc hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+  .doc .tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+  .doc table{border-collapse:collapse;width:100%;font-size:14.5px}
+  .doc th,.doc td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+  .doc th{background:var(--s3);color:var(--ink);border-top:0}
+  dialog{background:var(--s2);color:var(--ink);border:1px solid var(--line2);border-radius:18px;padding:20px;
+         width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></symbol>
+  <symbol id="i-conn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/></symbol>
+  <symbol id="i-onboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+</svg>
+
+<aside class="side" aria-label="Main navigation">
+  <div class="brand"><img src="/nac-logo.jpg" alt="NAC Electrical Air &amp; Refrigeration"><div><b>NAC</b><span>Company workspace</span></div></div>
+  <nav class="nav">
+    <a href="#today" data-v="today"><svg><use href="#i-today"/></svg>Today</a>
+    <a href="#ask" data-v="ask"><svg><use href="#i-ask"/></svg>Ask NAC</a>
+    <a href="#memory" data-v="memory"><svg><use href="#i-memory"/></svg>Company memory</a>
+    <a href="#tasks" data-v="tasks"><svg><use href="#i-tasks"/></svg>Tasks &amp; drafts</a>
+    <a href="#connections" data-v="connections"><svg><use href="#i-conn"/></svg>Connections</a>
+    <a href="#onboarding" data-v="onboarding"><svg><use href="#i-onboard"/></svg>Onboarding</a>
+    <div class="sep">Quoting</div>
+    <a href="/quote-builder.html"><svg><use href="#i-quote"/></svg>New quote</a>
+    <a href="/quotes.html"><svg><use href="#i-quote"/></svg>All quotes</a>
+    <a href="/dashboard.html"><svg><use href="#i-board"/></svg>Quote board</a>
+  </nav>
+  <div class="who" id="who"></div>
+</aside>
+
+<main><div class="wrap" id="view" aria-live="polite"></div></main>
+
+<nav class="tabs" aria-label="Main navigation">
+  <a href="#today" data-v="today"><svg><use href="#i-today"/></svg>Today</a>
+  <a href="#ask" data-v="ask"><svg><use href="#i-ask"/></svg>Ask</a>
+  <a href="#memory" data-v="memory"><svg><use href="#i-memory"/></svg>Memory</a>
+  <a href="#tasks" data-v="tasks"><svg><use href="#i-tasks"/></svg>Tasks</a>
+  <a href="#more" data-v="more"><svg><use href="#i-quote"/></svg>More</a>
+</nav>
+
+<dialog id="dlg"></dialog>
+
+<script type="module">
+import { requireSignIn, ensureFreshSession, currentUserEmail } from '/designer/auth.mjs';
+import { dashboard } from '/designer/engines/workflow.mjs';
+import { freshness } from '/designer/engines/workspace.mjs';
+import { parse as parseMarkdown } from '/designer/engines/markdown.mjs';
+
+await requireSignIn({ pageName: 'the NAC workspace' });
+
+// ── PLUMBING ────────────────────────────────────────────────────────────────
+
+function staffHeaders(extra = {}) {
+  let token = null;
+  try { token = JSON.parse(localStorage.getItem('nac_session_v1') || 'null')?.access_token; }
+  catch (e) { token = null; }
+  return { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...extra };
+}
+
+/** POST to the workspace. Resolves { ok, status, body } and never throws. */
+async function api(op, data = {}) {
+  try { await ensureFreshSession(); } catch (e) { /* the server will say */ }
+  try {
+    const r = await fetch('/api/workspace', { method: 'POST', cache: 'no-store',
+      headers: staffHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ op, ...data }) });
+    const body = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, body };
+  } catch (e) {
+    return { ok: false, status: 0, body: { message: 'No connection.' } };
+  }
+}
+
+/** A GET for the board's sources. null when it could not be read: never []. */
+async function read(url, pick) {
+  try {
+    const r = await fetch(url, { headers: staffHeaders(), cache: 'no-store' });
+    if (!r.ok) return null;
+    const rows = pick(await r.json());
+    return Array.isArray(rows) ? rows : null;
+  } catch (e) { return null; }
+}
+
+const el = (tag, attrs = {}, kids = []) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of [].concat(kids)) if (c !== null && c !== undefined && c !== false) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  return n;
+};
+const view = document.getElementById('view');
+const money = (v) => '$' + Number(v).toLocaleString('en-AU', { maximumFractionDigits: 0 });
+const errText = (r) => r.body?.message || r.body?.error || ('Failed (' + r.status + ').');
+const sourceChip = (label, state, fetchedAt, why) => {
+  const cls = state === 'live' ? 'ok' : state === 'not_configured' || state === 'not_set_up' ? '' : 'bad';
+  const words = state === 'live' ? 'live · ' + freshness(fetchedAt)
+    : state === 'not_configured' ? 'not connected' : state === 'not_set_up' ? 'not set up' : 'could not be read';
+  return el('span', { class: 'chip', title: why || '' }, [el('span', { class: 'dot ' + cls }), label + ' · ' + words]);
+};
+
+const email = currentUserEmail() || '';
+document.getElementById('who').textContent = email ? 'Signed in as ' + email : '';
+const firstName = (() => {
+  const local = email.split('@')[0].split(/[._-]/)[0];
+  return local ? local[0].toUpperCase() + local.slice(1) : '';
+})();
+
+// ── ROUTER ──────────────────────────────────────────────────────────────────
+
+const routes = { today: viewToday, job: viewJob, ask: viewAsk, memory: viewMemory,
+                 tasks: viewTasks, connections: viewConnections, more: viewMore,
+                 onboarding: viewOnboarding, doc: viewDoc };
+let renderId = 0;
+async function route() {
+  const [name, arg] = (location.hash.replace(/^#/, '') || 'today').split('/');
+  const fn = routes[name] || viewToday;
+  for (const a of document.querySelectorAll('[data-v]')) {
+    const tab = name === 'job' ? 'today' : name === 'doc' ? 'onboarding' : name;
+    a.classList.toggle('on', a.dataset.v === tab
+      || ((tab === 'connections' || tab === 'onboarding') && a.dataset.v === 'more'));
+  }
+  const id = ++renderId;
+  view.textContent = '';
+  for (const t of document.querySelectorAll('[role="status"]')) t.remove();
+  try { await fn(arg ? decodeURIComponent(arg) : null, () => id === renderId); }
+  catch (e) { view.appendChild(el('div', { class: 'unavail' }, [el('b', { text: 'Something went wrong' }), e.message])); }
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+
+// ── TODAY ───────────────────────────────────────────────────────────────────
+
+async function viewToday(_, current) {
+  const day = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'long',
+    day: 'numeric', month: 'long' }).format(new Date());
+  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const hero = el('div', { class: 'hero' }, [
+    el('div', { class: 'date', text: day }),
+    el('h1', { text: greet + (firstName ? ', ' + firstName : '') }),
+    el('p', { class: 'brief', id: 'brief', text: 'Reading today’s jobs, quotes and tasks…' }),
+    el('div', { class: 'chips', id: 'chips' }),
+    askBar()
+  ]);
+  view.append(hero);
+  const prioSec = el('section', {}, [el('h2', {}, ['Needs attention ', el('span', { class: 'count', id: 'prio-n' })]),
+    el('div', { class: 'grid g2', id: 'prio' })]);
+  const jobsSec = el('section', {}, [el('h2', {}, ['Today’s jobs ', el('span', { class: 'count', id: 'jobs-n' })]),
+    el('div', { class: 'grid', id: 'jobs' })]);
+  const unschedSec = el('section', { id: 'unsched-sec', hidden: true }, [
+    el('h2', {}, ['Won work with no upcoming visit ', el('span', { class: 'count', id: 'un-n' })]),
+    el('div', { class: 'grid g2', id: 'unsched' })]);
+  const taskSec = el('section', {}, [el('h2', {}, ['Open tasks ', el('span', { class: 'count', id: 'task-n' })]),
+    el('div', { class: 'grid', id: 'tasklist' })]);
+  view.append(prioSec, jobsSec, unschedSec, taskSec);
+
+  const [t, issued, approvals] = await Promise.all([
+    api('today'),
+    read('/api/quote-list?limit=200', b => b.quotes),
+    read('/api/ops-activity', b => b.approvals)
+  ]);
+  if (!current()) return;
+  if (t.ok && t.body.simulated) hero.prepend(el('div', { class: 'unavail', style: 'margin-bottom:12px', text: t.body.simulated }));
+  const board = dashboard({ issued, approvals, drafts: null, enquiries: null, handovers: null });
+  const jobs = t.ok ? t.body.jobs : { state: 'failed', reason: errText(t), scheduled: null, unscheduled: null };
+  const tasks = t.ok ? t.body.tasks : { state: 'failed', items: null, reason: errText(t) };
+
+  // Source chips: where every number below came from, and how fresh it is.
+  const chips = document.getElementById('chips');
+  chips.append(sourceChip('ServiceM8', jobs.state, jobs.fetchedAt, jobs.reason),
+    sourceChip('Quotes', issued === null ? 'failed' : 'live', new Date().toISOString()),
+    sourceChip('Tasks', tasks.state, new Date().toISOString(), tasks.reason));
+
+  // ── Priority cards ──
+  const prio = [];
+  if (issued === null) prio.push({ cls: 'bad', k: 'Quotes unavailable', t: 'Quote records could not be read',
+    d: 'Waiting approvals and unanswered quotes cannot be shown, so this list may be incomplete.', a: 'Open the quote board', href: '/dashboard.html' });
+  for (const r of board.panels.needsNick.rows) {
+    prio.push({ cls: '', k: r.why || 'Needs you', t: r.name, d: [r.detail, r.totalIncGst != null ? money(r.totalIncGst) + ' inc GST' : null].filter(Boolean).join(' · '),
+      a: r.action, href: r.href });
+  }
+  if (jobs.unscheduled && jobs.unscheduled.length) {
+    prio.push({ cls: 'info', k: 'Diary', t: jobs.unscheduled.length + ' won job' + (jobs.unscheduled.length === 1 ? '' : 's') + ' with no upcoming visit',
+      d: jobs.unscheduled.slice(0, 3).map(j => (j.ref ? '#' + j.ref + ' ' : '') + (j.client || j.address || '')).join(' · '),
+      a: 'See them below', href: '#today', scroll: 'unsched-sec' });
+  }
+  const overdue = (tasks.items || []).filter(x => x.due_date && x.due_date < (t.body?.day || '') && x.kind === 'task');
+  if (overdue.length) prio.push({ cls: 'bad', k: 'Overdue', t: overdue.length + ' task' + (overdue.length === 1 ? '' : 's') + ' past due',
+    d: overdue.slice(0, 3).map(x => x.title).join(' · '), a: 'Open tasks', href: '#tasks' });
+  const ph = document.getElementById('prio');
+  document.getElementById('prio-n').textContent = String(prio.length);
+  if (!prio.length) ph.append(el('div', { class: 'empty', text: 'Nothing from the sources that were read needs you right now.' }));
+  for (const p of prio) {
+    const card = el('a', { class: 'prio ' + p.cls, href: p.href || '#today',
+      onclick: p.scroll ? (e) => { e.preventDefault(); document.getElementById(p.scroll)?.scrollIntoView({ behavior: 'smooth' }); } : null }, [
+      el('div', { class: 'k', text: p.k }), el('div', { class: 't', text: p.t }),
+      p.d ? el('div', { class: 'd', text: p.d }) : null, p.a ? el('div', { class: 'a', text: p.a + ' ›' }) : null]);
+    ph.append(card);
+  }
+
+  // ── Jobs ──
+  const jh = document.getElementById('jobs');
+  if (jobs.scheduled === null) {
+    jh.append(unavailable(jobs.state === 'not_configured' ? 'ServiceM8 is not connected'
+      : 'ServiceM8 could not be read', (jobs.reason || '') + ' Today’s jobs are unknown, not empty.',
+      jobs.state === 'not_configured' ? ['See connections', '#connections'] : ['Try again', '#today']));
+    document.getElementById('jobs-n').textContent = '';
+  } else {
+    document.getElementById('jobs-n').textContent = jobs.scheduled.length + ' booked';
+    if (!jobs.scheduled.length) jh.append(el('div', { class: 'empty', text: 'No visits are booked in ServiceM8 for today.' }));
+    for (const j of jobs.scheduled) jh.append(jobCard(j, t.body.day));
+    if (jobs.partial) jh.append(el('div', { class: 'src', text: jobs.partial }));
+    if (jobs.unscheduled && jobs.unscheduled.length) {
+      document.getElementById('unsched-sec').hidden = false;
+      document.getElementById('un-n').textContent = String(jobs.unscheduled.length);
+      for (const j of jobs.unscheduled) document.getElementById('unsched').append(jobCard(j, null));
+    }
+  }
+
+  // ── Tasks ──
+  const th = document.getElementById('tasklist');
+  if (tasks.items === null) {
+    th.append(unavailable(tasks.state === 'not_set_up' ? 'Tasks are not set up yet' : 'Tasks could not be read', tasks.reason || ''));
+  } else {
+    const open = tasks.items.filter(x => x.status === 'open' || x.status === 'draft');
+    document.getElementById('task-n').textContent = String(open.length);
+    if (!open.length) th.append(el('div', { class: 'empty', text: 'No open tasks.' }));
+    for (const x of open.slice(0, 6)) th.append(taskItem(x, () => route()));
+  }
+
+  // ── The briefing, in a sentence, from what was actually read ──
+  const bits = [];
+  if (jobs.scheduled !== null) bits.push(jobs.scheduled.length ? jobs.scheduled.length + ' visit' + (jobs.scheduled.length === 1 ? '' : 's') + ' booked today' : 'no visits booked today');
+  else bits.push('today’s jobs are unknown (ServiceM8 ' + (jobs.state === 'not_configured' ? 'not connected' : 'unreadable') + ')');
+  if (board.panels.needsNick.rows.length) bits.push(board.panels.needsNick.rows.length + ' quote item' + (board.panels.needsNick.rows.length === 1 ? '' : 's') + ' waiting on you');
+  if (issued === null) bits.push('quote records unreadable');
+  if (jobs.unscheduled?.length) bits.push(jobs.unscheduled.length + ' won job' + (jobs.unscheduled.length === 1 ? '' : 's') + ' not in the diary');
+  if (tasks.items) { const n = tasks.items.filter(x => x.status === 'open').length; bits.push(n + ' open task' + (n === 1 ? '' : 's')); }
+  const s = bits.join(', ');
+  document.getElementById('brief').textContent = s.charAt(0).toUpperCase() + s.slice(1) + '.';
+}
+
+function unavailable(title, text, link) {
+  return el('div', { class: 'unavail' }, [el('b', { text: title }), text,
+    link ? el('div', { class: 'row-actions' }, [el('a', { class: 'btn ghost small', href: link[1], text: link[0] })]) : null]);
+}
+
+function visitText(v) {
+  return v.start.time + (v.end && v.end.date === v.start.date ? '–' + v.end.time : '') + (v.staff ? ' · ' + v.staff : '');
+}
+
+function jobCard(j, day) {
+  const today = day ? j.visits.filter(v => v.start.date === day) : [];
+  return el('a', { class: 'job', href: '#job/' + encodeURIComponent(j.uuid) }, [
+    el('div', { class: 'top' }, [el('div', { class: 't', text: (j.client || 'No client recorded') }),
+      today.length ? el('div', { class: 'when', text: today[0].start.time }) : el('span', { class: 'pill', text: j.status || 'Job' })]),
+    el('div', { class: 'd', text: j.address || 'No address recorded in ServiceM8' }),
+    el('div', { class: 'm', text: [j.ref ? 'Job #' + j.ref : null, today.map(visitText).join(', ') || null,
+      j.description ? j.description.slice(0, 90) + (j.description.length > 90 ? '…' : '') : null].filter(Boolean).join(' · ') })]);
+}
+
+function askBar(prefill = '') {
+  const input = el('input', { type: 'text', placeholder: 'Ask NAC anything about the business…', 'aria-label': 'Ask NAC', value: prefill, enterkeyhint: 'send' });
+  const go = () => { const q = input.value.trim(); if (q) { sessionStorage.setItem('nac_ask_seed', q); location.hash = '#ask'; } };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  return el('div', { class: 'askbar' }, [input, el('button', { class: 'btn', type: 'button', onclick: go, text: 'Ask' })]);
+}
+
+// ── ONE JOB ─────────────────────────────────────────────────────────────────
+
+async function viewJob(uuid, current) {
+  view.append(el('a', { class: 'back', href: '#today', text: '‹ Today' }));
+  const holder = el('div', { text: 'Reading the job from ServiceM8…', class: 'sub' });
+  view.append(holder);
+  const r = await api('job', { uuid });
+  if (!current()) return;
+  holder.remove();
+  if (!r.ok || r.body.state !== 'live') {
+    view.append(unavailable(r.body?.state === 'not_configured' ? 'ServiceM8 is not connected' : 'This job could not be read',
+      (r.body?.reason || errText(r)) + ' Nothing about it is shown rather than a guess.', ['See connections', '#connections']));
+    return;
+  }
+  const { card: c, records, unreadable, tasks } = r.body;
+  view.append(el('h1', { text: c.client || 'No client recorded' }),
+    el('p', { class: 'sub', text: [c.ref ? 'Job #' + c.ref : null, c.status].filter(Boolean).join(' · ') }));
+
+  const cols = el('div', { class: 'grid g2', style: 'margin-top:18px' });
+  const details = el('div', { class: 'card' }, [el('h2', { text: 'Job' }),
+    el('dl', {}, [
+      el('dt', { text: 'Address' }), el('dd', { text: c.address || 'Not recorded' }),
+      el('dt', { text: 'Status' }), el('dd', { text: c.status || 'Not recorded' }),
+      el('dt', { text: 'Description' }), el('dd', { text: c.description || 'Not recorded' }),
+      records.job.workDone ? el('dt', { text: 'Work done' }) : null, records.job.workDone ? el('dd', { text: records.job.workDone }) : null
+    ]),
+    el('h2', { style: 'margin-top:18px', text: 'Visits' }),
+    unreadable.includes('visits') ? el('div', { class: 'unavail', text: 'Visits could not be read.' })
+      : c.visits.length ? el('div', {}, c.visits.map(v => el('div', { class: 'note' }, [el('div', { class: 'nt', text: v.start.date + ' ' + visitText(v) })])))
+      : el('div', { class: 'empty', text: 'No visits recorded.' }),
+    el('h2', { style: 'margin-top:18px', text: 'Contacts' }),
+    unreadable.includes('contacts') ? el('div', { class: 'unavail', text: 'Contacts could not be read.' })
+      : records.contacts.length ? el('div', {}, records.contacts.map(p => el('div', { class: 'note' }, [
+          el('div', { class: 'nt', text: [p.name, p.type].filter(Boolean).join(' · ') || 'Unnamed contact' }),
+          el('div', { class: 'nd', text: [p.phone, p.email].filter(Boolean).join(' · ') || 'No phone or email recorded' })])))
+      : el('div', { class: 'empty', text: 'No contacts recorded.' }),
+    el('p', { class: 'src', text: 'From ServiceM8, read ' + freshness(r.body.fetchedAt) + '. Read only: nothing here changes the job.' })]);
+
+  const notes = el('div', { class: 'card' }, [el('h2', {}, ['Notes ', el('span', { class: 'count', text: String(records.notes.length) })]),
+    unreadable.includes('notes') ? el('div', { class: 'unavail', text: 'Notes could not be read, which is not the same as there being none.' })
+      : records.notes.length ? el('div', {}, records.notes.slice().reverse().map(n => el('div', { class: 'note' }, [
+          el('div', { class: 'nd', text: n.date || 'Undated' }), el('div', { class: 'nt', text: n.text })])))
+      : el('div', { class: 'empty', text: 'No notes on this job.' })]);
+  cols.append(details, notes);
+  view.append(cols);
+
+  // Ask about this job
+  const askSec = el('section', {}, [el('h2', { text: 'Ask about this job' }),
+    el('p', { class: 'sub', text: 'Answers come from this job’s ServiceM8 records, read fresh by the server, and NAC’s own knowledge.' })]);
+  const chatHost = el('div', { class: 'card', style: 'margin-top:12px' });
+  askSec.append(chatHost);
+  view.append(askSec);
+  chat(chatHost, { jobUuid: c.uuid, job: c, suggestions: ['What is this job for, and when is the next visit?',
+    'Summarise the notes on this job.', 'Who is the contact and how do I reach them?'] });
+
+  // Tasks for this job
+  const tSec = el('section', {}, [el('h2', { text: 'Tasks for this job' })]);
+  const list = el('div', { class: 'grid' });
+  const refresh = async () => {
+    const t = await api('tasks.list', { jobUuid: c.uuid, includeDone: true });
+    list.textContent = '';
+    if (!t.ok) { list.append(unavailable('Tasks could not be read', errText(t))); return; }
+    if (!t.body.tasks.length) list.append(el('div', { class: 'empty', text: 'No tasks for this job yet.' }));
+    for (const x of t.body.tasks) list.append(taskItem(x, refresh));
+  };
+  if (tasks === null) list.append(unavailable('Tasks could not be read', 'The job is shown; its tasks are not.'));
+  tSec.append(list, el('div', { class: 'row-actions' }, [
+    el('button', { class: 'btn ghost small', type: 'button', text: '+ Add a task',
+      onclick: () => taskDialog({ jobUuid: c.uuid, jobRef: c.ref, source: 'job view' }, refresh) })]));
+  view.append(tSec);
+  if (tasks !== null) refresh();
+  jobRefresh = refresh;
+}
+let jobRefresh = null;
+
+// ── ASK NAC ─────────────────────────────────────────────────────────────────
+
+async function viewAsk() {
+  view.append(el('h1', { text: 'Ask NAC' }),
+    el('p', { class: 'sub', text: 'Answers from NAC’s rules, terms, prices, the quote board and company memory. It cannot send, buy, book or change anything.' }));
+  const host = el('div', { class: 'card', style: 'margin-top:16px' });
+  view.append(host);
+  const seed = sessionStorage.getItem('nac_ask_seed');
+  sessionStorage.removeItem('nac_ask_seed');
+  chat(host, { suggestions: ['What does our standard quote exclude?', 'Which zone controller do we fit on a 6 zone job?',
+    'What is waiting for a customer response?', 'What happens if a customer cancels after we order equipment?'], seed });
+}
+
+/**
+ * The conversation. One component for both places it appears, talking to
+ * /api/brain. With a jobUuid the SERVER reads that job's records itself.
+ */
+function chat(host, { jobUuid = null, job = null, suggestions = [], seed = null } = {}) {
+  let history = [];
+  const log = el('div', { class: 'chat' });
+  const chips = el('div', { class: 'chips', style: 'margin-top:0' }, suggestions.map(s =>
+    el('button', { class: 'chip', type: 'button', text: s, onclick: () => ask(s) })));
+  const ta = el('textarea', { rows: 1, placeholder: jobUuid ? 'Ask about this job…' : 'Ask NAC…', 'aria-label': 'Your question', maxlength: 4000 });
+  const send = el('button', { class: 'btn', type: 'submit', text: 'Ask' });
+  const form = el('form', { class: 'composer' }, [ta, send]);
+  host.append(chips, log, form);
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; };
+  ta.addEventListener('input', grow);
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(ta.value); } });
+  form.addEventListener('submit', e => { e.preventDefault(); ask(ta.value); });
+
+  async function ask(text) {
+    text = String(text || '').trim();
+    if (!text || send.disabled) return;
+    chips.remove();
+    history.push({ role: 'user', text });
+    log.append(el('div', { class: 'msg user' }, [el('div', { class: 'b', text })]));
+    ta.value = ''; grow(); send.disabled = true;
+    const wait = el('div', { class: 'thinking', text: jobUuid ? 'Reading the job and thinking…' : 'Thinking…' });
+    log.append(wait);
+    let r, body = {};
+    try {
+      try { await ensureFreshSession(); } catch (e) {}
+      r = await fetch('/api/brain', { method: 'POST', headers: staffHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ messages: history, ...(jobUuid ? { jobUuid } : {}) }) });
+      body = await r.json().catch(() => ({}));
+    } catch (e) { r = { ok: false, status: 0 }; body = { error: 'No connection. Your question was not sent.' }; }
+    wait.remove(); send.disabled = false;
+    if (!r.ok || !body.answer) {
+      history.pop();
+      log.append(el('div', { class: 'msg error' }, [el('div', { class: 'b', text: body.error || body.message || ('Ask NAC could not answer (' + r.status + ').') })]));
+      return;
+    }
+    history.push({ role: 'assistant', text: body.answer });
+    const meta = el('div', { class: 'meta' });
+    for (const s of body.sources || []) {
+      const bad = s.state !== 'live';
+      meta.append(el('div', {}, [bad ? el('span', { class: 'warn', text: s.name + ': unavailable' + (s.reason ? ' — ' + s.reason : '') })
+        : s.name + (s.fetchedAt ? ' · read ' + freshness(s.fetchedAt) : '') + (s.entries && s.entries.length ? ': ' + s.entries.slice(0, 5).join(', ') : ''),
+        s.unreadable && s.unreadable.length ? el('span', { class: 'warn', text: ' (unreadable: ' + s.unreadable.join(', ') + ')' }) : null]));
+    }
+    if (body.truncated) meta.append(el('div', { class: 'warn', text: 'The answer was cut short. Ask it to continue.' }));
+    const actions = el('div', { class: 'row-actions' }, [
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Save as task',
+        onclick: () => taskDialog({ title: text.slice(0, 120), detail: body.answer, jobUuid, jobRef: job?.ref, source: 'assistant answer' }, () => jobRefresh && jobUuid && jobRefresh()) }),
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Save as draft message',
+        onclick: () => taskDialog({ kind: 'draft', title: 'Draft: ' + text.slice(0, 100), detail: body.answer, jobUuid, jobRef: job?.ref, source: 'assistant answer' }, () => jobRefresh && jobUuid && jobRefresh()) })]);
+    log.append(el('div', { class: 'msg assistant' }, [el('div', { class: 'b' }, [body.answer, meta, actions])]));
+  }
+  if (seed) ask(seed);
+}
+
+// ── TASKS AND DRAFTS ────────────────────────────────────────────────────────
+
+function taskItem(x, after) {
+  const draft = x.kind === 'draft';
+  const done = x.status === 'done';
+  const meta = [draft ? 'Draft ' + (x.channel || '') + ' — not sent' : null, x.job_ref ? 'Job #' + x.job_ref : null,
+    x.due_date ? 'Due ' + x.due_date : null, 'by ' + x.created_by, x.source].filter(Boolean).join(' · ');
+  const btns = [];
+  if (!done) btns.push(el('button', { class: 'btn ghost small', type: 'button', text: draft ? 'Mark handled' : 'Done',
+    onclick: async (e) => { e.target.disabled = true; const r = await api('tasks.update', { id: x.id, change: { status: 'done' } });
+      if (!r.ok) { e.target.disabled = false; alert(errText(r)); } else after(); } }));
+  else btns.push(el('button', { class: 'btn ghost small', type: 'button', text: 'Reopen',
+    onclick: async () => { const r = await api('tasks.update', { id: x.id, change: { status: draft ? 'draft' : 'open' } }); r.ok ? after() : alert(errText(r)); } }));
+  if (draft && x.detail) btns.push(el('button', { class: 'btn ghost small', type: 'button', text: 'Copy text',
+    onclick: async (e) => { try { await navigator.clipboard.writeText(x.detail); e.target.textContent = 'Copied'; } catch (err) { e.target.textContent = 'Copy failed'; } } }));
+  if (x.job_uuid) btns.push(el('a', { class: 'btn ghost small', href: '#job/' + encodeURIComponent(x.job_uuid), text: 'Open job' }));
+  btns.push(el('button', { class: 'btn ghost small', type: 'button', text: 'Archive',
+    onclick: async () => { const r = await api('tasks.update', { id: x.id, change: { status: 'archived' } }); r.ok ? after() : alert(errText(r)); } }));
+  return el('div', { class: 'item' + (done ? ' done' : '') }, [
+    el('div', { class: 't', text: x.title }),
+    x.detail ? el('div', { class: 'body', text: x.detail.length > 600 ? x.detail.slice(0, 600) + '…' : x.detail }) : null,
+    el('div', { class: 'm', text: meta }), el('div', { class: 'row-actions' }, btns)]);
+}
+
+function taskDialog(pre = {}, after = () => {}) {
+  const dlg = document.getElementById('dlg');
+  dlg.textContent = '';
+  const draft = pre.kind === 'draft';
+  const title = el('input', { type: 'text', value: pre.title || '', maxlength: 200, required: true });
+  const detail = el('textarea', {}, []); detail.value = pre.detail || '';
+  const due = el('input', { type: 'date', value: '' });
+  const channel = el('select', {}, ['email', 'sms', 'call', 'note'].map(c => el('option', { value: c, text: c })));
+  const err = el('div', { class: 'err', role: 'alert' });
+  const save = el('button', { class: 'btn', type: 'submit', text: draft ? 'Save draft' : 'Save task' });
+  const form = el('form', { method: 'dialog' }, [
+    el('h2', { text: draft ? 'Save a draft message' : 'Save an internal task' }),
+    el('p', { class: 'sub', text: draft ? 'A draft is kept in NAC’s own list. Nothing is sent: copy it and send it yourself.'
+      : 'Kept in NAC’s own list' + (pre.jobRef ? ', against job #' + pre.jobRef : '') + '. Nothing is sent or booked.' }),
+    el('label', { class: 'field' }, [el('span', { text: 'Title' }), title]),
+    el('label', { class: 'field' }, [el('span', { text: draft ? 'Message' : 'Notes' }), detail]),
+    draft ? el('label', { class: 'field' }, [el('span', { text: 'Channel' }), channel]) : el('label', { class: 'field' }, [el('span', { text: 'Due (optional)' }), due]),
+    err,
+    el('div', { class: 'row-actions' }, [save, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => dlg.close() })])]);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); err.textContent = ''; save.disabled = true;
+    const r = await api('tasks.create', { task: { kind: draft ? 'draft' : 'task', title: title.value, detail: detail.value,
+      dueDate: draft ? null : (due.value || null), channel: draft ? channel.value : null,
+      jobUuid: pre.jobUuid || null, jobRef: pre.jobRef || null, source: pre.source || 'manual' } });
+    save.disabled = false;
+    if (!r.ok) { err.textContent = errText(r); return; }
+    dlg.close(); toast(draft ? 'Draft saved. Nothing was sent.' : 'Task saved.'); after();
+  });
+  dlg.append(form);
+  dlg.showModal();
+  title.focus();
+}
+
+async function viewTasks(_, current) {
+  view.append(el('div', { class: 'toolbar' }, [el('h1', { text: 'Tasks & drafts', style: 'flex:1' }),
+    el('button', { class: 'btn small', type: 'button', text: '+ Task', onclick: () => taskDialog({ source: 'manual' }, () => route()) }),
+    el('button', { class: 'btn ghost small', type: 'button', text: '+ Draft', onclick: () => taskDialog({ kind: 'draft', source: 'manual' }, () => route()) })]),
+    el('p', { class: 'sub', text: 'Internal only. A draft is never sent from here; external sending, purchasing, booking and accounting stay where they were.' }));
+  const r = await api('tasks.list', { includeDone: true });
+  if (!current()) return;
+  if (!r.ok) { view.append(el('section', {}, [unavailable(r.body?.error === 'not_set_up' ? 'Tasks are not set up yet' : 'Tasks could not be read', errText(r))])); return; }
+  const groups = [['Open', x => x.kind === 'task' && x.status === 'open'], ['Drafts', x => x.kind === 'draft' && x.status === 'draft'],
+                  ['Done', x => x.status === 'done']];
+  for (const [label, f] of groups) {
+    const rows = r.body.tasks.filter(f);
+    const sec = el('section', {}, [el('h2', {}, [label + ' ', el('span', { class: 'count', text: String(rows.length) })])]);
+    const g = el('div', { class: 'grid' });
+    if (!rows.length) g.append(el('div', { class: 'empty', text: 'None.' }));
+    for (const x of rows) g.append(taskItem(x, () => route()));
+    sec.append(g); view.append(sec);
+  }
+}
+
+// ── COMPANY MEMORY ──────────────────────────────────────────────────────────
+
+async function viewMemory(_, current) {
+  view.append(el('div', { class: 'toolbar' }, [el('h1', { text: 'Company memory', style: 'flex:1' }),
+    el('button', { class: 'btn small', type: 'button', text: '+ Add entry', onclick: () => memoryDialog(null, run) })]),
+    el('p', { class: 'sub', text: 'What NAC knows, each with its source and date. Drafts are notes; approved entries are company knowledge. Ask NAC uses both and says which.' }));
+  const search = el('input', { class: 'search', type: 'search', placeholder: 'Search memory…', 'aria-label': 'Search company memory' });
+  const arch = el('input', { type: 'checkbox' });
+  view.append(el('section', { class: 'toolbar' }, [search, el('label', { class: 'check', style: 'margin:0' }, [arch, 'Show archived'])]));
+  const list = el('div', { class: 'grid', style: 'margin-top:14px' });
+  const count = el('p', { class: 'src' });
+  view.append(count, list);
+  let timer = null;
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+  arch.addEventListener('change', run);
+  async function run() {
+    const r = await api('knowledge.list', { q: search.value, includeArchived: arch.checked });
+    if (!current()) return;
+    list.textContent = '';
+    if (!r.ok) { list.append(unavailable(r.body?.error === 'not_set_up' ? 'Company memory is not set up yet' : 'Company memory could not be read', errText(r))); count.textContent = ''; return; }
+    count.textContent = search.value ? r.body.entries.length + ' found' : r.body.total + ' entries';
+    if (!r.body.entries.length) list.append(el('div', { class: 'empty', text: search.value ? 'Nothing matches.' : 'No entries yet. Add the first one.' }));
+    for (const e of r.body.entries) list.append(memoryItem(e, run));
+  }
+  run();
+}
+
+function memoryItem(e, after) {
+  const approved = e.status === 'approved';
+  const set = async (change) => { const r = await api('knowledge.update', { id: e.id, change }); r.ok ? after() : alert(errText(r)); };
+  return el('div', { class: 'item' + (e.archived_at ? ' archived' : '') }, [
+    el('div', { class: 'toolbar' }, [el('div', { class: 't', style: 'flex:1', text: e.title }),
+      e.archived_at ? el('span', { class: 'pill', text: 'Archived' }) : null,
+      el('span', { class: 'pill ' + (approved ? 'ok' : 'warn'), text: approved ? 'Approved' : 'Draft' })]),
+    el('div', { class: 'body', text: e.body }),
+    el('div', { class: 'm', text: 'Source: ' + e.source + ' · ' + String(e.source_date).slice(0, 10)
+      + (approved ? ' · approved by ' + e.approved_by : '') + (e.tags ? ' · ' + e.tags : '') + ' · added by ' + e.created_by }),
+    el('div', { class: 'row-actions' }, [
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Edit', onclick: () => memoryDialog(e, after) }),
+      e.archived_at ? null : el('button', { class: 'btn ghost small', type: 'button', text: approved ? 'Withdraw approval' : 'Approve',
+        onclick: () => set({ approve: !approved }) }),
+      el('button', { class: 'btn ghost small', type: 'button', text: e.archived_at ? 'Restore' : 'Archive',
+        onclick: () => set({ archive: !e.archived_at }) })])]);
+}
+
+function memoryDialog(e, after) {
+  const dlg = document.getElementById('dlg');
+  dlg.textContent = '';
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Brisbane' }).format(new Date());
+  // A prefilled new entry (from onboarding) is still a NEW entry.
+  const editing = !!(e && !e._new);
+  const title = el('input', { type: 'text', value: e?.title || '', maxlength: 200 });
+  const body = el('textarea'); body.value = e?.body || '';
+  const source = el('input', { type: 'text', value: e?.source || '', maxlength: 300, placeholder: 'e.g. Nick, call with MMEM rep' });
+  const sdate = el('input', { type: 'date', value: e && e.source_date ? String(e.source_date).slice(0, 10) : today });
+  const tags = el('input', { type: 'text', value: e?.tags || '', placeholder: 'comma separated' });
+  const approve = el('input', { type: 'checkbox' });
+  const err = el('div', { class: 'err', role: 'alert' });
+  const save = el('button', { class: 'btn', type: 'submit', text: 'Save' });
+  const wasApproved = editing && e.status === 'approved';
+  const form = el('form', {}, [
+    el('h2', { text: editing ? 'Edit entry' : 'Add to company memory' }),
+    !editing && /onboarding/.test(e?.tags || '') ? el('p', { class: 'sub', text: 'Tagged \u201conboarding\u201d: once approved, every new starter sees it in Onboarding.' }) : null,
+    el('label', { class: 'field' }, [el('span', { text: 'Title' }), title]),
+    el('label', { class: 'field' }, [el('span', { text: 'What NAC knows' }), body]),
+    el('label', { class: 'field' }, [el('span', { text: 'Source (who or what it came from)' }), source]),
+    el('label', { class: 'field' }, [el('span', { text: 'Source date' }), sdate]),
+    el('label', { class: 'field' }, [el('span', { text: 'Tags' }), tags]),
+    el('label', { class: 'check' }, [approve, wasApproved
+      ? 'Keep it approved. Leave unticked and an edit to the wording returns it to draft.'
+      : 'Approve it as company knowledge now. Your name is recorded against the approval.']),
+    err,
+    el('div', { class: 'row-actions' }, [save, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => dlg.close() })])]);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = ''; save.disabled = true;
+    const fields = { title: title.value, body: body.value, source: source.value, sourceDate: sdate.value, tags: tags.value };
+    const r = editing ? await api('knowledge.update', { id: e.id, change: { ...fields, ...(approve.checked ? { approve: true } : {}) } })
+                : await api('knowledge.create', { entry: { ...fields, approve: approve.checked } });
+    save.disabled = false;
+    if (!r.ok) { err.textContent = errText(r); return; }
+    dlg.close(); toast('Saved to company memory.'); after();
+  });
+  dlg.append(form);
+  dlg.showModal();
+  (editing || !e?.title ? title : body).focus();
+}
+
+// ── CONNECTIONS ─────────────────────────────────────────────────────────────
+
+const STATE = { connected: ['ok', 'Connected'], configured: ['warn', 'Configured, not tested'],
+                off: ['', 'Not connected'], failed: ['bad', 'Failed'] };
+
+async function viewConnections(_, current) {
+  view.append(el('div', { class: 'toolbar' }, [el('h1', { text: 'Connections', style: 'flex:1' }),
+    el('button', { class: 'btn small', type: 'button', id: 'testall', text: 'Test all' })]),
+    el('p', { class: 'sub', text: 'A key being present is not the same as it working. Test calls each service now and reads one record. Nothing is written.' }));
+  const card = el('div', { class: 'card', style: 'margin-top:16px' });
+  view.append(card);
+  const r = await api('connections');
+  if (!current()) return;
+  if (!r.ok) { card.append(unavailable('Connections could not be read', errText(r))); return; }
+  const rows = {};
+  const draw = (c) => {
+    const [cls, word] = STATE[c.state] || ['', c.state];
+    const btn = c.testable ? el('button', { class: 'btn ghost small', type: 'button', text: 'Test',
+      onclick: async () => { btn.disabled = true; btn.textContent = 'Testing…';
+        const t = await api('connections.test', { id: c.id });
+        replace(t.ok ? t.body : { ...c, state: 'failed', detail: errText(t), testedAt: new Date().toISOString() }); } }) : null;
+    const row = el('div', { class: 'conn', 'data-id': c.id }, [el('span', { class: 'dot ' + cls }),
+      el('div', {}, [el('div', { class: 'n', text: c.name }), el('div', { class: 's', text: word + ' — ' + c.detail }),
+        el('div', { class: 'w', text: c.testedAt ? 'Tested ' + new Date(c.testedAt).toLocaleTimeString('en-AU') : 'Not tested this visit' })]), btn]);
+    return row;
+  };
+  const replace = (c) => { const n = draw(c); rows[c.id].replaceWith(n); rows[c.id] = n; };
+  for (const c of r.body.connections) { rows[c.id] = draw(c); card.append(rows[c.id]); }
+  document.getElementById('testall').onclick = () => {
+    for (const b of card.querySelectorAll('.conn .btn')) b.click();
+  };
+}
+
+function viewMore() {
+  view.append(el('h1', { text: 'More' }));
+  const links = [['Onboarding', '#onboarding', 'For new starters: what to read and do first, and your progress'],
+    ['Connections', '#connections', 'Which services are connected, and test them'],
+    ['New quote', '/quote-builder.html', 'The quote builder'], ['All quotes', '/quotes.html', 'Everything issued, and sending through Podium'],
+    ['Quote board', '/dashboard.html', 'Every quote stage at a glance'], ['Content library', '/quote-presentation.html', 'Wording, photos, prices, allowances']];
+  const g = el('div', { class: 'grid', style: 'margin-top:16px' });
+  for (const [t, href, d] of links) g.append(el('a', { class: 'job', href }, [el('div', { class: 't', text: t }), el('div', { class: 'd', text: d })]));
+  view.append(g);
+}
+
+// ── ONBOARDING ──────────────────────────────────────────────────────────────
+
+async function viewOnboarding(_, current) {
+  view.append(el('h1', { text: 'Onboarding' }),
+    el('p', { class: 'sub', text: 'For anyone new at NAC: what to do and read first, in order. Every document is NAC\u2019s own, read from where it is kept.' }));
+  const r = await api('onboarding');
+  if (!current()) return;
+  if (!r.ok) { view.append(el('section', {}, [unavailable('Onboarding could not be loaded', errText(r))])); return; }
+  const o = r.body;
+  const pct = o.completed === null ? null : Math.round((o.completed / Math.max(1, o.total)) * 100);
+  const head = el('div', { class: 'hero', style: 'margin-top:16px' }, [
+    el('div', { class: 'date', text: 'Your progress' }),
+    el('h1', { style: 'font-size:24px', text: o.completed === null ? 'Progress can\u2019t be saved yet' : o.completed + ' of ' + o.total + ' done' }),
+    o.completed === null ? el('p', { class: 'brief', text: o.progressReason || '' })
+      : el('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, [el('i', { style: 'width:' + pct + '%' })])]);
+  view.append(head);
+
+  const tick = (it) => {
+    const b = el('button', { class: 'tick' + (it.done ? ' on' : ''), type: 'button', 'aria-pressed': it.done ? 'true' : 'false',
+      'aria-label': (it.done ? 'Mark not done: ' : 'Mark done: ') + it.title, text: it.done ? '\u2713' : '',
+      disabled: it.done === null,
+      onclick: async () => { b.disabled = true; const m = await api('onboarding.mark', { itemId: it.id, done: !it.done });
+        if (!m.ok) { b.disabled = false; toast(errText(m)); return; } route(); } });
+    return b;
+  };
+  for (const s of o.sections) {
+    const sec = el('section', {}, [el('h2', {}, [s.title + ' ', el('span', { class: 'count', text: s.items.length
+      ? s.items.filter(i => i.done).length + '/' + s.items.length : '' })]), el('p', { class: 'sub', style: 'margin:-6px 0 8px', text: s.blurb })]);
+    const card = el('div', { class: 'card' });
+    if (s.id === 'company' && o.companyDocs === 'unavailable') card.append(unavailable('NAC\u2019s own documents could not be read', 'Company memory is unavailable just now.'));
+    else if (!s.items.length) card.append(el('div', { class: 'empty', text: 'None added yet.' }));
+    for (const it of s.items) {
+      const opens = it.kind !== 'step';
+      card.append(el('div', { class: 'ob-item' + (it.done ? ' done' : '') }, [tick(it), el('div', {}, [
+        opens ? el('a', { class: 't', href: '#doc/' + encodeURIComponent(it.id), text: it.title + ' \u203a' }) : el('div', { class: 't', text: it.title }),
+        el('div', { class: 'd', text: it.kind === 'step' ? it.detail
+          : it.kind === 'company' ? 'NAC document · ' + it.source + ' · ' + it.sourceDate : it.kind === 'terms' ? 'Read in full' : 'NAC guide' })])]));
+    }
+    sec.append(card);
+    view.append(sec);
+  }
+
+  // What NAC has not written down yet. Titles only: nothing is made up.
+  if (o.missing && o.missing.length || (o.awaitingApproval && o.awaitingApproval.length)) {
+    const sec = el('section', {}, [el('h2', { text: 'Not added yet' }),
+      el('p', { class: 'sub', style: 'margin:-6px 0 8px', text: 'Documents only NAC can write. Add one to company memory with the tag \u201conboarding\u201d and approve it, and it appears above for everyone.' })]);
+    const card = el('div', { class: 'card' });
+    for (const a of o.awaitingApproval || []) card.append(el('div', { class: 'ob-item' }, [el('span', { class: 'pill warn', text: 'Awaiting approval' }),
+      el('div', {}, [el('a', { class: 't', href: '#memory', text: a.title })])]));
+    // A title already drafted and awaiting approval is listed once, above.
+    const drafted = new Set((o.awaitingApproval || []).map(a => a.title.trim().toLowerCase()));
+    for (const t of (o.missing || []).filter(m => !drafted.has(m.toLowerCase()))) card.append(el('div', { class: 'ob-item' }, [el('span', { class: 'pill', text: 'Not added' }),
+      el('div', { style: 'flex:1' }, [el('div', { class: 't', text: t })]),
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Write it',
+        onclick: () => memoryDialog({ title: t, body: '', source: '', tags: 'onboarding', status: 'draft', source_date: null, _new: true }, () => route()) })]));
+    sec.append(card);
+    view.append(sec);
+  }
+
+  if (o.team && o.team.length) {
+    const sec = el('section', {}, [el('h2', { text: 'Team progress' })]);
+    const card = el('div', { class: 'card' });
+    for (const p of o.team) card.append(el('div', { class: 'ob-item' }, [el('div', { style: 'flex:1' }, [
+      el('div', { class: 't', text: p.staff + (p.staff === o.me ? ' (you)' : '') }),
+      el('div', { class: 'bar' }, [el('i', { style: 'width:' + Math.round(p.completed / Math.max(1, p.total) * 100) + '%' })]),
+      el('div', { class: 'd', text: p.completed + ' of ' + p.total + ' · last ' + new Date(p.last).toLocaleDateString('en-AU') })])]));
+    sec.append(card);
+    view.append(sec);
+  }
+}
+
+async function viewDoc(id, current) {
+  view.append(el('a', { class: 'back', href: '#onboarding', text: '\u2039 Onboarding' }));
+  const r = await api('onboarding.doc', { id });
+  if (!current()) return;
+  if (!r.ok) { view.append(unavailable('This document could not be opened', errText(r))); return; }
+  const d = r.body;
+  view.append(el('p', { class: 'src', style: 'margin:0 0 14px', text: d.minutes + ' min read · Source: ' + d.source }));
+  const doc = el('article', { class: 'doc' });
+  // Markdown arrives as blocks and becomes DOM through textContent only.
+  if (!/^#\s/.test(d.markdown)) doc.append(el('h1', { text: d.title }));
+  for (const b of parseMarkdown(d.markdown)) doc.append(renderBlock(b));
+  view.append(doc);
+  const ob = await api('onboarding');
+  if (!current()) return;
+  const item = ob.ok ? ob.body.sections.flatMap(s => s.items).find(i => i.id === id) : null;
+  if (item && item.done !== null) {
+    const btn = el('button', { class: item.done ? 'btn ghost' : 'btn', type: 'button', text: item.done ? '\u2713 Read \u2014 mark as not read' : 'Mark as read',
+      onclick: async () => { btn.disabled = true; const m = await api('onboarding.mark', { itemId: id, done: !item.done });
+        if (!m.ok) { btn.disabled = false; toast(errText(m)); return; }
+        if (!item.done) { toast('Marked as read.'); location.hash = '#onboarding'; } else route(); } });
+    view.append(el('div', { class: 'row-actions', style: 'margin-top:24px' }, [btn]));
+  }
+}
+
+function runs(list) {
+  return (list || []).map(r => {
+    if (r.href) return el('a', { href: r.href, text: r.text, ...(/^https?:/.test(r.href) ? { target: '_blank', rel: 'noopener noreferrer' } : {}) });
+    if (r.code) return el('code', { text: r.text });
+    if (r.bold) return el('strong', { text: r.text });
+    if (r.italic) return el('em', { text: r.text });
+    return document.createTextNode(r.text);
+  });
+}
+
+function renderBlock(b) {
+  switch (b.type) {
+    case 'heading': return el('h' + Math.min(4, b.level), {}, runs(b.runs));
+    case 'p': return el('p', {}, runs(b.runs));
+    case 'ul': case 'ol': return el(b.type, {}, b.items.map(i => el('li', {}, runs(i))));
+    case 'code': return el('pre', {}, [el('code', { text: b.text })]);
+    case 'quote': return el('blockquote', {}, runs(b.runs));
+    case 'hr': return el('hr');
+    case 'table': return el('div', { class: 'tw' }, [el('table', {}, [
+      el('thead', {}, [el('tr', {}, b.head.map(h => el('th', {}, runs(h))))]),
+      el('tbody', {}, b.rows.map(row => el('tr', {}, row.map(c => el('td', {}, runs(c))))))])]);
+    default: return el('p');
+  }
+}
+
+// ── small things ────────────────────────────────────────────────────────────
+
+function toast(text) {
+  const t = el('div', { role: 'status', text, style: 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));'
+    + 'background:#26314f;color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.4)' });
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+route();
+</script>
+</body>
+</html>

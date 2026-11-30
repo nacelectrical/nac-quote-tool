@@ -198,7 +198,8 @@ const jsonLit = (v) => '$nacjson$' + JSON.stringify(v) + '$nacjson$';
 // the endpoint handles that rather than only the happy path.
 const TABLES = new Set(['nac_designs', 'nac_quote_issues', 'nac_presentation_content',
                         'nac_settings', 'nac_customers', 'nac_jobs',
-                        'nac_integration_calls']);
+                        'nac_integration_calls', 'nac_tasks', 'nac_knowledge',
+                        'nac_onboarding_progress']);
 const JSONB = {
   nac_quote_issues: new Set(['data']),
   nac_presentation_content: new Set(['data']),
@@ -206,7 +207,8 @@ const JSONB = {
 };
 /** What `Prefer: resolution=merge-duplicates` conflicts on, per table. */
 const PK = { nac_quote_issues: 'token', nac_designs: 'id', nac_customers: 'id',
-             nac_jobs: 'id', nac_integration_calls: 'id' };
+             nac_jobs: 'id', nac_integration_calls: 'id', nac_tasks: 'id',
+             nac_knowledge: 'id', nac_onboarding_progress: 'id' };
 
 function parseFilters(params) {
   const where = [];
@@ -320,6 +322,13 @@ function handle(req, body, done) {
         return done(200, JSON.parse(out.trim() || '[]'));
       }
       sql('update public.' + table + ' set ' + sets + whereSql);
+      return done(204, null);
+    }
+
+    if (req.method === 'DELETE') {
+      // PostgREST refuses an unfiltered delete; so does this.
+      if (!whereSql) return done(400, { message: 'DELETE requires a filter' });
+      sql('delete from public.' + table + whereSql);
       return done(204, null);
     }
 
