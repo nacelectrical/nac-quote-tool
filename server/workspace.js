@@ -25,6 +25,8 @@
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { requireStaff } = require('./staff-auth.js');
 const { supa, missingTable } = require('./supa-rest.js');
 const sm8 = require('./servicem8-read.js');
@@ -62,6 +64,54 @@ async function listKnowledge() {
 async function readKnowledge(id) {
   const r = await supa('/rest/v1/nac_knowledge?select=*&id=eq.' + enc(id));
   return r.status === 200 && Array.isArray(r.body) ? { ok: true, entry: r.body[0] || null } : { ok: false, r };
+}
+
+// ── ONBOARDING ─────────────────────────────────────────────────────────────
+
+const ROOT = path.join(__dirname, '..');
+
+async function myProgress(who) {
+  const r = await supa('/rest/v1/nac_onboarding_progress?select=item_id,completed_at&staff=eq.' + enc(who));
+  return r.status === 200 && Array.isArray(r.body) ? { ok: true, rows: r.body } : { ok: false, r };
+}
+
+/** NAC's T&C as the reader shows it: clause headings as headings, sub-clauses as paragraphs. */
+function termsMarkdown(label, body) {
+  return '# ' + label + '\n\n' + String(body).split(/\n{2,}/).map(p => {
+    const t = p.trim();
+    if (/^\d+(\.\d+)? [A-Z][A-Z ,&'()-]+$/.test(t)) return '## ' + t;
+    const n = /^(\d+)\. ([\s\S]*)$/.exec(t);
+    return n ? '**' + n[1] + '.** ' + n[2] : t;
+  }).join('\n\n');
+}
+
+async function onboardingDoc(id, ws) {
+  const ob = await import('../designer/engines/onboarding.mjs');
+  const md = await import('../designer/engines/markdown.mjs');
+  const item = ob.ONBOARDING_PLAN.flatMap(s => s.items).find(i => i.id === id);
+  if (item && item.kind === 'doc') {
+    const rel = ob.ONBOARDING_FILES[item.file];
+    let text;
+    try { text = fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
+    catch (e) { return { status: 503, body: { error: 'doc_unavailable', message: 'That document could not be read on the server.' } }; }
+    return { status: 200, body: { id, title: item.title, source: rel, markdown: text, minutes: md.readingMinutes(text) } };
+  }
+  if (item && item.kind === 'terms') {
+    const t = await import('../designer/engines/nac-terms.mjs');
+    const text = termsMarkdown(t.NAC_TERMS_LABEL, t.NAC_TERMS_BODY);
+    return { status: 200, body: { id, title: item.title, source: 'designer/engines/nac-terms.mjs', markdown: text, minutes: md.readingMinutes(text) } };
+  }
+  if (/^kb:/.test(id)) {
+    const k = await listKnowledge();
+    if (!k.ok) return storageError(k.r, 'Company memory');
+    const doc = ob.companyDocs(k.entries).find(d => d.id === id);
+    // Only an approved, live entry tagged onboarding is onboarding material.
+    if (!doc) return { status: 404, body: { error: 'Not an onboarding document.' } };
+    const e = k.entries.find(x => x.id === doc.entryId);
+    return { status: 200, body: { id, title: e.title, markdown: e.body, minutes: md.readingMinutes(e.body),
+      source: e.source + ', ' + doc.sourceDate + ' (approved by ' + e.approved_by + ')' } };
+  }
+  return { status: 404, body: { error: 'No such onboarding document.' } };
 }
 
 // ── CONNECTIONS ────────────────────────────────────────────────────────────
@@ -230,6 +280,41 @@ async function run(op, body, who, ws) {
         { method: 'PATCH', body: change.patch, prefer: 'return=representation' });
       if (r.status !== 200 || !Array.isArray(r.body) || !r.body[0]) return storageError(r, 'Company memory');
       return { status: 200, body: { entry: r.body[0] } };
+    }
+
+    case 'onboarding': {
+      const ob = await import('../designer/engines/onboarding.mjs');
+      const [k, mine, all] = await Promise.all([listKnowledge(), myProgress(who),
+        supa('/rest/v1/nac_onboarding_progress?select=staff,item_id,completed_at&order=completed_at.desc&limit=5000')]);
+      const entries = k.ok ? k.entries : null;
+      const plan = ob.planFor({ entries, progress: mine.ok ? mine.rows : null });
+      // Team progress counts only items that are still in the plan.
+      const live = new Set(plan.sections.flatMap(s => s.items.map(i => i.id)));
+      const team = all.status === 200 && Array.isArray(all.body)
+        ? ob.teamProgress(all.body.filter(r => live.has(r.item_id)), plan.total) : null;
+      return { status: 200, body: { ...plan, me: who, team,
+        progress: mine.ok ? 'live' : (missingTable(mine.r) ? 'not_set_up' : 'failed'),
+        progressReason: mine.ok ? null : storageError(mine.r, 'Onboarding progress').body.message } };
+    }
+
+    case 'onboarding.doc':
+      return onboardingDoc(String(body.id || ''), ws);
+
+    case 'onboarding.mark': {
+      const ob = await import('../designer/engines/onboarding.mjs');
+      const itemId = String(body.itemId || '');
+      const k = /^kb:/.test(itemId) ? await listKnowledge() : { ok: true, entries: [] };
+      if (!k.ok) return storageError(k.r, 'Company memory');
+      if (!ob.isKnownItem(itemId, k.entries)) return { status: 400, body: { error: 'Not an onboarding item.' } };
+      const id = who + '|' + itemId;
+      const r = body.done === false
+        ? await supa('/rest/v1/nac_onboarding_progress?id=eq.' + enc(id), { method: 'DELETE' })
+        : await supa('/rest/v1/nac_onboarding_progress', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+            body: { id, staff: who, item_id: itemId, completed_at: new Date().toISOString() } });
+      if (![200, 201, 204].includes(r.status)) return storageError(r, 'Onboarding progress');
+      const mine = await myProgress(who);
+      if (!mine.ok) return storageError(mine.r, 'Onboarding progress');
+      return { status: 200, body: { itemId, done: mine.rows.some(p => p.item_id === itemId) } };
     }
 
     case 'connections':

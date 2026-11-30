@@ -60,7 +60,7 @@
   ],
   "functions": {
     "api/quote.js": {
-      "includeFiles": "{designer/engines/**,docs/brain/**}",
+      "includeFiles": "{designer/engines/**,docs/brain/**,docs/quote-tool-guide.md}",
       "maxDuration": 60
     },
     "api/selftest.js": {

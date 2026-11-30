@@ -106,12 +106,14 @@ function call(handler, body, headers = STAFF) {
 function applySchema() {
   sql('drop table if exists public.nac_tasks');
   sql('drop table if exists public.nac_knowledge');
+  sql('drop table if exists public.nac_onboarding_progress');
   sql(readFileSync(ROOT + '/designer/workspace-schema.sql', 'utf8'));
 }
 
 async function setup(t, { schema = true, sm8 = 'ok', claude = 'ok', keys = true } = {}) {
   const stop = await startRest(); t.after(() => stop());
-  if (schema) applySchema(); else { sql('drop table if exists public.nac_tasks'); sql('drop table if exists public.nac_knowledge'); }
+  if (schema) applySchema(); else { sql('drop table if exists public.nac_tasks'); sql('drop table if exists public.nac_knowledge');
+    sql('drop table if exists public.nac_onboarding_progress'); }
   process.env.SUPABASE_KEY = 'test-service-key';
   if (keys) { process.env.SERVICEM8_API_KEY = 'test-sm8-key'; process.env.ANTHROPIC_API_KEY = 'test-anthropic-key'; }
   else { delete process.env.SERVICEM8_API_KEY; delete process.env.ANTHROPIC_API_KEY; }
@@ -359,4 +361,97 @@ test('connections: a refused key fails, and missing workspace tables are named',
   const db = await call(ws, { op: 'connections.test', id: 'database' });
   assert.equal(db.body.state, 'failed');
   assert.match(db.body.detail, /workspace-schema\.sql/);
+});
+
+// ── ONBOARDING ─────────────────────────────────────────────────────────────
+
+test('onboarding: open the plan, read a document, mark it read, and it persists per person', { skip }, async (t) => {
+  const { ws } = await setup(t);
+  sql('drop table if exists public.nac_onboarding_progress');
+  applySchema();
+  const plan = await call(ws, { op: 'onboarding' });
+  assert.equal(plan.status, 200);
+  assert.equal(plan.body.progress, 'live');
+  assert.equal(plan.body.completed, 0);
+  assert.deepEqual(plan.body.sections.map(s => s.id), ['start', 'welcome', 'how', 'quoting', 'terms', 'company']);
+
+  // The guide is read from the file on the server.
+  const doc = await call(ws, { op: 'onboarding.doc', id: 'doc:quote-tool-guide' });
+  assert.equal(doc.status, 200);
+  assert.equal(doc.body.source, 'docs/quote-tool-guide.md');
+  assert.equal(doc.body.markdown, readFileSync(ROOT + '/docs/quote-tool-guide.md', 'utf8'));
+  // The terms come from the engine, every clause.
+  const terms = await call(ws, { op: 'onboarding.doc', id: 'doc:terms' });
+  assert.match(terms.body.markdown, /^# NAC T&C v1\.0/);
+  assert.match(terms.body.markdown, /^## 12 WARRANTY$/m);
+  assert.match(terms.body.markdown, /^\*\*1\.\*\* We warrant our installation workmanship for 5 years/m);
+
+  // Mark read, twice (idempotent), and it is one row for this person.
+  for (let i = 0; i < 2; i++) {
+    const m = await call(ws, { op: 'onboarding.mark', itemId: 'doc:quote-tool-guide' });
+    assert.equal(m.body.done, true);
+  }
+  assert.equal(row("select count(*)::int n from public.nac_onboarding_progress").n, 1);
+  assert.equal(row("select staff from public.nac_onboarding_progress").staff, 'nick@nacelectrical.com.au');
+  const after = await call(ws, { op: 'onboarding' });
+  assert.equal(after.body.completed, 1);
+  assert.deepEqual(after.body.team.map(p => [p.staff, p.completed]), [['nick@nacelectrical.com.au', 1]]);
+
+  // Un-mark.
+  const un = await call(ws, { op: 'onboarding.mark', itemId: 'doc:quote-tool-guide', done: false });
+  assert.equal(un.body.done, false);
+  assert.equal(row("select count(*)::int n from public.nac_onboarding_progress").n, 0);
+});
+
+test('onboarding: only files on the list can be read, and only real items ticked', { skip }, async (t) => {
+  const { ws } = await setup(t);
+  for (const id of ['doc:../../etc/passwd', 'doc:ONSITE_USE', '../server/supa-rest.js', 'kb:nope']) {
+    const r = await call(ws, { op: 'onboarding.doc', id });
+    assert.equal(r.status, 404, id);
+  }
+  const bad = await call(ws, { op: 'onboarding.mark', itemId: 'doc:made-up' });
+  assert.equal(bad.status, 400);
+  assert.equal(row("select count(*)::int n from public.nac_onboarding_progress").n, 0);
+});
+
+test('onboarding: a company document appears for everyone only once approved', { skip }, async (t) => {
+  const { ws } = await setup(t);
+  const add = await call(ws, { op: 'knowledge.create', entry: { title: 'Safety induction', body: 'TEST ENTRY: induction text written by NAC.',
+    source: 'Nick', tags: 'onboarding' } });
+  const id = add.body.entry.id;
+  let plan = await call(ws, { op: 'onboarding' });
+  assert.deepEqual(plan.body.sections.at(-1).items, [], 'a draft is not onboarding material');
+  assert.deepEqual(plan.body.awaitingApproval.map(a => a.title), ['Safety induction']);
+  assert.ok(plan.body.missing.includes('Safety induction'));
+  assert.equal((await call(ws, { op: 'onboarding.doc', id: 'kb:' + id })).status, 404);
+  assert.equal((await call(ws, { op: 'onboarding.mark', itemId: 'kb:' + id })).status, 400);
+
+  await call(ws, { op: 'knowledge.update', id, change: { approve: true } });
+  plan = await call(ws, { op: 'onboarding' });
+  assert.deepEqual(plan.body.sections.at(-1).items.map(i => i.title), ['Safety induction']);
+  assert.ok(!plan.body.missing.includes('Safety induction'));
+  const doc = await call(ws, { op: 'onboarding.doc', id: 'kb:' + id });
+  assert.equal(doc.status, 200);
+  assert.match(doc.body.source, /approved by nick@nacelectrical\.com\.au/);
+  assert.equal((await call(ws, { op: 'onboarding.mark', itemId: 'kb:' + id })).body.done, true);
+});
+
+test('onboarding before the migration: documents still open, progress says not set up', { skip }, async (t) => {
+  const { ws } = await setup(t);
+  sql('drop table if exists public.nac_onboarding_progress');
+  const plan = await call(ws, { op: 'onboarding' });
+  assert.equal(plan.status, 200);
+  assert.equal(plan.body.progress, 'not_set_up');
+  assert.equal(plan.body.completed, null);
+  assert.match(plan.body.progressReason, /workspace-schema\.sql/);
+  assert.equal((await call(ws, { op: 'onboarding.doc', id: 'doc:company' })).status, 200);
+  const m = await call(ws, { op: 'onboarding.mark', itemId: 'doc:company' });
+  assert.equal(m.body.error, 'not_set_up');
+});
+
+test('onboarding refuses anyone not signed in', { skip }, async (t) => {
+  const { ws } = await setup(t);
+  for (const op of ['onboarding', 'onboarding.doc', 'onboarding.mark']) {
+    assert.equal((await call(ws, { op, id: 'doc:company', itemId: 'doc:company' }, {})).status, 401, op);
+  }
 });

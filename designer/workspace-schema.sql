@@ -4,7 +4,7 @@
 -- what needs attention, ask about a job, save an internal task, and keep a
 -- searchable company memory.
 --
--- Two tables, both ADDITIVE: nothing existing is touched. The workspace works
+-- Three tables, all ADDITIVE: nothing existing is touched. The workspace works
 -- without them. It says "tasks are not set up yet" rather than pretending a
 -- save landed, and every other part of the application is unaffected.
 --
@@ -62,10 +62,24 @@ create table if not exists public.nac_knowledge (
 );
 create index if not exists nac_knowledge_status_idx on public.nac_knowledge (status, updated_at desc);
 
+-- ── ONBOARDING PROGRESS ──────────────────────────────────────────────────────
+--
+-- One row per person per onboarding item they have finished. The documents
+-- themselves are not stored here: they are NAC's own files and company memory.
+create table if not exists public.nac_onboarding_progress (
+  id           text primary key,                 -- <staff>|<item_id>
+  staff        text not null,                    -- the signed-in email
+  item_id      text not null,                    -- e.g. doc:ground-rules, kb:<entry id>
+  completed_at timestamptz not null default now()
+);
+create index if not exists nac_onboarding_staff_idx on public.nac_onboarding_progress (staff);
+
 -- ── Row level security ──────────────────────────────────────────────────────
 alter table public.nac_tasks enable row level security;
 alter table public.nac_knowledge enable row level security;
+alter table public.nac_onboarding_progress enable row level security;
 
 -- To undo:
 --   drop table if exists public.nac_tasks;
 --   drop table if exists public.nac_knowledge;
+--   drop table if exists public.nac_onboarding_progress;

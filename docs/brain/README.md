@@ -1,11 +1,15 @@
 # The NAC brain
 
-What NAC knows, written down once, in plain words, so that two things can read
+What NAC knows, written down once, in plain words, so that three things can read
 it:
 
-1. **Ask NAC** (`/brain.html`), the staff assistant. Every file in this folder
+1. **Onboarding** in the workspace (`/workspace.html#onboarding`), where a new
+   employee reads most of these files in order. The plan is in
+   `designer/engines/onboarding.mjs`; a file moved or renamed here must be
+   moved there too (`tests/onboarding.test.mjs` checks).
+2. **Ask NAC** (`/brain.html`), the staff assistant. Every file in this folder
    is loaded into its instructions on every question.
-2. **Claude Code sessions** working on this repository. `CLAUDE.md` at the root
+3. **Claude Code sessions** working on this repository. `CLAUDE.md` at the root
    points here.
 
 If a fact about how NAC works is not in this folder or in the engine files

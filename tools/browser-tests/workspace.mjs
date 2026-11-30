@@ -176,6 +176,65 @@ await step('Tasks: the saved task and nothing pretending to be sent', async () =
   if (/sent to|was sent/i.test(t)) throw new Error('claims something was sent');
 });
 
+await step('Onboarding: reached from More, the plan in order, progress starts at zero', async () => {
+  await p.click('.tabs a[data-v="more"]');
+  await p.click('a.job[href="#onboarding"]');
+  await p.waitForSelector('.ob-item');
+  const t = await p.textContent('#view');
+  for (const want of ['Get set up', 'Welcome to NAC', 'How NAC works', 'Quoting a job', 'What we promise customers', 'NAC’s own documents', '0 of '])
+    if (!t.includes(want)) throw new Error('missing ' + want);
+  if (/on-site use|Site Adjust/i.test(t)) throw new Error('the removed designer guide is listed');
+  await noSideScroll(p);
+});
+await shot(p, '10-onboarding-iphone');
+
+await step('Onboarding: tick a step, and it is saved', async () => {
+  await p.click('button[aria-label="Mark done: Sign in to NAC on your phone"]');
+  await p.waitForSelector('button[aria-label="Mark not done: Sign in to NAC on your phone"]');
+  if (!/1 of /.test(await p.textContent('.hero h1'))) throw new Error(await p.textContent('.hero h1'));
+});
+
+await step('Onboarding: open a document, read it, mark it read', async () => {
+  await p.click('a.t >> text=Ground rules');
+  await p.waitForSelector('article.doc h1');
+  const h = await p.textContent('article.doc h1');
+  if (h !== 'Ground rules') throw new Error(h);
+  if ((await p.$$('article.doc h2')).length < 3) throw new Error('headings not rendered');
+  if (!/Source: docs\/brain\/ground-rules\.md/.test(await p.textContent('#view'))) throw new Error('no source');
+  await noSideScroll(p);
+  await shot(p, '11-onboarding-doc-iphone');
+  await p.click('text=Mark as read');
+  await p.waitForSelector('.ob-item');
+  if (!/2 of /.test(await p.textContent('.hero h1'))) throw new Error(await p.textContent('.hero h1'));
+});
+
+await step('Onboarding: tables in a guide render as tables, and scroll inside themselves', async () => {
+  await p.click('a.t >> text=Sizing and design');
+  await p.waitForSelector('article.doc table');
+  await noSideScroll(p);
+  await p.goBack(); await p.waitForSelector('.ob-item');
+});
+
+await step('Onboarding: write a missing NAC document; it waits for approval, not shown as policy', async () => {
+  const row = p.locator('.ob-item', { hasText: 'Safety induction' });
+  await row.locator('text=Write it').click();
+  await p.waitForSelector('dialog[open]');
+  await p.fill('dialog textarea', 'TEST ENTRY: induction steps written by NAC.');
+  await p.fill('dialog label:has-text("Source") input', 'Nick');
+  await p.click('dialog >> text=Save');
+  await p.waitForSelector('.ob-item >> text=Awaiting approval');
+  const listed = await p.locator('.ob-item', { hasText: 'Safety induction' }).count();
+  if (listed !== 1) throw new Error('Safety induction listed ' + listed + ' times');
+  const company = await p.locator('section', { hasText: 'Written and approved by NAC' }).textContent();
+  if (/Safety induction/.test(company)) throw new Error('a draft appeared as a company document');
+});
+
+await step('Onboarding: progress survives a reload', async () => {
+  await p.goto(B + '/workspace.html#onboarding', { waitUntil: 'networkidle' });
+  await p.waitForSelector('.ob-item');
+  if (!/2 of /.test(await p.textContent('.hero h1'))) throw new Error(await p.textContent('.hero h1'));
+});
+
 await step('no errors in the console on the phone', async () => { if (phone.errs.length) throw new Error(phone.errs.join(' | ')); });
 
 // ── Desktop ─────────────────────────────────────────────────────────────────
